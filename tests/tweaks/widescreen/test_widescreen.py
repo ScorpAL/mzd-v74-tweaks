@@ -32,8 +32,8 @@ def md5(data):
 # Static CSS checks on assets/widescreen.css
 css_text = (SOURCE / 'assets/widescreen.css').read_text(encoding='utf-8')
 assert not re.search(r'var\(--', css_text), 'widescreen.css must not use CSS custom properties'
-assert "font-family: 'Saira ExtraCondensed', \"Tipperary\", Arial, Helvetica, sans-serif !important;" in css_text, (
-    'widescreen.css references Saira ExtraCondensed with CMU fallback fonts'
+assert "font-family: 'Tipperary ExtraCondensed', \"Tipperary\", Arial, Helvetica, sans-serif !important;" in css_text, (
+    'widescreen.css references Tipperary ExtraCondensed with CMU fallback fonts'
 )
 assert not re.search(r'font-weight:\s*[0-9]+', css_text), 'widescreen.css must not use numeric font-weight'
 assert 'body.widescreen .MainMenuCtrl .mzd-coin > div' in css_text
@@ -81,6 +81,7 @@ assert (
 ) in css_text
 for cls in (
     'body.widescreen .StatusBarCtrlRemoteUIBtn_En',
+    'body.widescreen .WinkStyle5Image1',
     'body.widescreen .List2Ctrl .ListItem .image1',
     'body.widescreen .List2CtrlTitle .image1',
     'body.widescreen .carplayList2Ctrl .ListItem .image1',
@@ -99,6 +100,12 @@ for cls in (
     'body.widescreen .ClockSettings2CtrlMinutesOnesDigitFrame',
 ):
     assert cls in css_text, f'missing {cls}'
+scale63_match = re.search(r'([^{}]+)\{\s*-o-transform:\s*scaleX\(0\.63\);', css_no_comments)
+assert scale63_match, 'missing scaleX(0.63) rule'
+scale63_selectors = [s.strip() for s in scale63_match.group(1).split(',')]
+assert 'body.widescreen .WinkStyle5Image1' in scale63_selectors, (
+    'missing scaleX(0.63) selector: body.widescreen .WinkStyle5Image1'
+)
 assert 'text-align: center !important;' in css_text
 
 unscale_match = re.search(
@@ -116,6 +123,12 @@ assert '<link rel="stylesheet" href="common/css/widescreen.css" /> <!-- MZD Twea
 assert '<body class="widescreen"> <!-- MZD Tweaks -->' in patch_text
 
 # Static checks on managed-paths.tsv, assets/animations.tsv, and pre-scaled binary assets
+font_names = [
+    'Tipperary_ExtraCondensed.ttf',
+    'Tipperary_ExtraCondensed-Bold.ttf',
+    'Tipperary_ExtraCondensed-BoldItalic.ttf',
+    'Tipperary_ExtraCondensed-Italic.ttf',
+]
 managed_lines = (SOURCE / 'managed-paths.tsv').read_text(encoding='utf-8').splitlines()
 expected_managed = [
     'patch\t/jci/gui/index.html',
@@ -126,10 +139,8 @@ expected_managed = [
     'patch\t/jci/resources/TranLogoEnd.ivf',
     'patch\t/jci/resources/Mazda.png',
     'create\t/jci/gui/common/css/widescreen.css',
-    'create\t/jci/fonts/SairaExtraCondensed-Regular.ttf',
-    'create\t/jci/fonts/SairaExtraCondensed-Medium.ttf',
-    'create\t/jci/fonts/CHN/SairaExtraCondensed-Regular.ttf',
-    'create\t/jci/fonts/CHN/SairaExtraCondensed-Medium.ttf',
+    *(f'create\t/jci/fonts/{name}' for name in font_names),
+    *(f'create\t/jci/fonts/CHN/{name}' for name in font_names),
 ]
 assert managed_lines == expected_managed, managed_lines
 
@@ -182,6 +193,9 @@ with tempfile.TemporaryDirectory(prefix='cmu-widescreen-') as directory:
     worker = usb / 'tweaks/widescreen'
     shutil.copytree(SOURCE, worker)
     shutil.copytree(ROOT / 'usb/tweaks/restore-originals', usb / 'tweaks/restore-originals')
+    # The declared conflict probes the real Boot Animation worker on the same USB.
+    peer = usb / 'tweaks/boot-animation'
+    shutil.copytree(ROOT / 'usb/tweaks/boot-animation', peer)
 
     gui_css_dir = internal / 'jci/gui/common/css'
     font_base_dir = internal / 'jci/fonts'
@@ -202,6 +216,20 @@ with tempfile.TemporaryDirectory(prefix='cmu-widescreen-') as directory:
         worker / 'assets/animations.tsv',
         ''.join(f'{name}\t{md5(stock_anims[name])}\tanimations/{name}\n' for name in expected_oem_hashes),
     )
+    peer_names = ['TranLogo.ivf', 'TranLogoEnd.ivf']
+    write(
+        peer / 'assets/animations.tsv',
+        ''.join(f'{name}\t{md5(stock_anims[name])}\tanimations/{name}\n' for name in peer_names),
+    )
+    peer_manifest = (peer / 'manifest.conf').read_text(encoding='utf-8')
+    for old, new in [
+        ('/jci/resources/TranLogo.ivf', bp(resources_dir / 'TranLogo.ivf')),
+        ('f65c203f3ca52d8fcc03ad14aa040051', md5(stock_anims['TranLogo.ivf'])),
+    ]:
+        assert old in peer_manifest, old
+        peer_manifest = peer_manifest.replace(old, new)
+    write(peer / 'manifest.conf', peer_manifest)
+    write(peer / 'managed-paths.tsv', (peer / 'managed-paths.tsv').read_text(encoding='utf-8').replace('/jci/resources', bp(resources_dir)))
 
     # Reconstruct stock index.html matching gui-index.patch hunks
     lines = []
@@ -250,7 +278,7 @@ with tempfile.TemporaryDirectory(prefix='cmu-widescreen-') as directory:
         '/jci/fonts/CHN': bp(font_dir),
         '/jci/fonts': bp(font_base_dir),
         '/jci/resources': bp(resources_dir),
-        '/tmp/mzd-widescreen-resources.lock': bp(b / 'resources.lock'),
+        '/tmp/mzd-jci-resources-tweak.lock': bp(b / 'resources.lock'),
         '/tmp/mnt/data_persist': bp(persist),
         '/proc/mounts': bp(mounts),
         '/jci/version.ini': bp(version),
@@ -297,22 +325,22 @@ with tempfile.TemporaryDirectory(prefix='cmu-widescreen-') as directory:
     assert '<body class="widescreen"> <!-- MZD Tweaks -->' in patched
     assert (internal / 'jci/gui/index.html.org').read_text(encoding='utf-8') == stock
     assert (gui_css_dir / 'widescreen.css').read_bytes() == (SOURCE / 'assets/widescreen.css').read_bytes()
-    assert (font_base_dir / 'SairaExtraCondensed-Regular.ttf').read_bytes() == (
-        SOURCE / 'assets/fonts/SairaExtraCondensed-Regular.ttf'
-    ).read_bytes()
-    assert (font_base_dir / 'SairaExtraCondensed-Medium.ttf').read_bytes() == (
-        SOURCE / 'assets/fonts/SairaExtraCondensed-Medium.ttf'
-    ).read_bytes()
-    assert (font_dir / 'SairaExtraCondensed-Regular.ttf').read_bytes() == (
-        SOURCE / 'assets/fonts/SairaExtraCondensed-Regular.ttf'
-    ).read_bytes()
-    assert (font_dir / 'SairaExtraCondensed-Medium.ttf').read_bytes() == (
-        SOURCE / 'assets/fonts/SairaExtraCondensed-Medium.ttf'
-    ).read_bytes()
+    for name in font_names:
+        expected_font = (SOURCE / 'assets/fonts' / name).read_bytes()
+        assert (font_base_dir / name).read_bytes() == expected_font
+        assert (font_dir / name).read_bytes() == expected_font
     for name in expected_oem_hashes:
         assert (resources_dir / name).read_bytes() == seen_anims[name]
         assert (resources_dir / f'{name}.org').read_bytes() == stock_anims[name]
     assert ((resources_dir / 'Mazda.png').stat().st_mode & 0o777) == 0o640
+
+    # 2b. The symmetric conflict keeps a fresh install installed, and reports Boot Animation as blocked.
+    peer_status = subprocess.run(
+        [SHELL, bp(peer / 'run.sh'), 'status'], capture_output=True, text=True, env=dict(os.environ, MZD_WORKER_DIRECT='1'),
+    )
+    assert peer_status.returncode == 0 and peer_status.stdout == 'unavailable\n', peer_status
+    assert 'Conflicting or unresolved tweak: widescreen.' in peer_status.stderr, peer_status.stderr
+    assert call('status', direct=True).stdout.strip() == 'installed'
 
     # 3. Uninstall restores index.html + animations and removes CSS + fonts + .org
     call('uninstall')
@@ -324,14 +352,13 @@ with tempfile.TemporaryDirectory(prefix='cmu-widescreen-') as directory:
         assert not (resources_dir / f'{name}.org').exists()
     assert ((resources_dir / 'Mazda.png').stat().st_mode & 0o777) == 0o640
     assert not (gui_css_dir / 'widescreen.css').exists()
-    assert not (font_base_dir / 'SairaExtraCondensed-Regular.ttf').exists()
-    assert not (font_base_dir / 'SairaExtraCondensed-Medium.ttf').exists()
-    assert not (font_dir / 'SairaExtraCondensed-Regular.ttf').exists()
-    assert not (font_dir / 'SairaExtraCondensed-Medium.ttf').exists()
+    for name in font_names:
+        assert not (font_base_dir / name).exists()
+        assert not (font_dir / name).exists()
     assert not list(internal.rglob('*.mzd-restore-*'))
 
     # 4. Foreign file at target font path reports unavailable and refuses install
-    foreign_font = font_dir / 'SairaExtraCondensed-Regular.ttf'
+    foreign_font = font_dir / 'Tipperary_ExtraCondensed.ttf'
     foreign_font.write_bytes(b'foreign font bytes')
     res_unavail = call('status', direct=True)
     assert res_unavail.stdout.strip() == 'unavailable'
@@ -363,10 +390,9 @@ with tempfile.TemporaryDirectory(prefix='cmu-widescreen-') as directory:
     assert call('status', direct=True).stdout.strip() == 'uninstalled'
     assert target.read_text(encoding='utf-8') == stock
     assert not (gui_css_dir / 'widescreen.css').exists()
-    assert not (font_base_dir / 'SairaExtraCondensed-Regular.ttf').exists()
-    assert not (font_base_dir / 'SairaExtraCondensed-Medium.ttf').exists()
-    assert not (font_dir / 'SairaExtraCondensed-Regular.ttf').exists()
-    assert not (font_dir / 'SairaExtraCondensed-Medium.ttf').exists()
+    for name in font_names:
+        assert not (font_base_dir / name).exists()
+        assert not (font_dir / name).exists()
     assert not list(internal.rglob('*.mzd-restore-*'))
 
     # Restore clean run.sh and install normally.
@@ -410,18 +436,10 @@ with tempfile.TemporaryDirectory(prefix='cmu-widescreen-') as directory:
     assert call('status', direct=True).stdout.strip() == 'installed'
     assert target.read_text(encoding='utf-8') == patched
     assert (gui_css_dir / 'widescreen.css').read_bytes() == (SOURCE / 'assets/widescreen.css').read_bytes()
-    assert (font_base_dir / 'SairaExtraCondensed-Regular.ttf').read_bytes() == (
-        SOURCE / 'assets/fonts/SairaExtraCondensed-Regular.ttf'
-    ).read_bytes()
-    assert (font_base_dir / 'SairaExtraCondensed-Medium.ttf').read_bytes() == (
-        SOURCE / 'assets/fonts/SairaExtraCondensed-Medium.ttf'
-    ).read_bytes()
-    assert (font_dir / 'SairaExtraCondensed-Regular.ttf').read_bytes() == (
-        SOURCE / 'assets/fonts/SairaExtraCondensed-Regular.ttf'
-    ).read_bytes()
-    assert (font_dir / 'SairaExtraCondensed-Medium.ttf').read_bytes() == (
-        SOURCE / 'assets/fonts/SairaExtraCondensed-Medium.ttf'
-    ).read_bytes()
+    for name in font_names:
+        expected_font = (SOURCE / 'assets/fonts' / name).read_bytes()
+        assert (font_base_dir / name).read_bytes() == expected_font
+        assert (font_dir / name).read_bytes() == expected_font
     assert not list(internal.rglob('*.mzd-restore-*'))
 
     # 7. Test reset.sh hook (check / prepare / finish) and end-to-end restore-originals
@@ -442,10 +460,9 @@ with tempfile.TemporaryDirectory(prefix='cmu-widescreen-') as directory:
     r = subprocess.run([SHELL, bp(worker / 'reset.sh'), 'finish'], capture_output=True, text=True, env=reset_env)
     assert r.returncode == 0, f'reset.sh finish failed: {r.stderr}'
     assert not (gui_css_dir / 'widescreen.css').exists()
-    assert not (font_base_dir / 'SairaExtraCondensed-Regular.ttf').exists()
-    assert not (font_base_dir / 'SairaExtraCondensed-Medium.ttf').exists()
-    assert not (font_dir / 'SairaExtraCondensed-Regular.ttf').exists()
-    assert not (font_dir / 'SairaExtraCondensed-Medium.ttf').exists()
+    for name in font_names:
+        assert not (font_base_dir / name).exists()
+        assert not (font_dir / name).exists()
 
     # Reset synthetic root before restore-originals & remount tests.
     write(target, stock)

@@ -46,15 +46,19 @@ case "${1:-}" in
       manifest="$HERE/tweaks/$2/manifest.conf"
       mzd_manifest_load "$manifest" && [ "$ID" = "$2" ] || exit 1
       printf 'settings_saved=false\n'
-      live_conf=/dev/null
-      live_temp=$(mktemp /tmp/mzd-live-settings.XXXXXX) || exit 1
-      if /bin/sh "$HERE/tweaks/$2/run.sh" settings > "$live_temp" 2>/dev/null; then
-        live_conf=$live_temp
+      unset MZD_SETTINGS_LIVE
+      if [ -n "$SETTINGS" ]; then
+        live_temp=$(mktemp /tmp/mzd-live-settings.XXXXXX) || exit 1
+        code=0
+        if /bin/sh "$HERE/tweaks/$2/run.sh" settings > "$live_temp" 2>/dev/null; then
+          MZD_SETTINGS_LIVE=$live_temp mzd_settings_process "$manifest" info 0 /dev/null || code=$?
+        else
+          mzd_settings_process "$manifest" info 0 /dev/null || code=$?
+        fi
+        rm -f "$live_temp" 2>/dev/null || :
+        exit $code
       fi
-      code=0
-      mzd_settings_process "$manifest" info 0 "$live_conf" || code=$?
-      rm -f "$live_temp" 2>/dev/null || :
-      exit $code
+      mzd_settings_process "$manifest" info 0 /dev/null
     fi ;;
   statuses)
     shift
@@ -86,8 +90,19 @@ case "${1:-}" in
     [ "$#" = 2 ] && valid_id "$2" || fail 'Expected a tweak ID.'
     mzd_installer_packages || exit 1
     mzd_package_check "$MZD_PACKAGE_STORE/$2" || exit 1
-    mzd_manifest_load "$MZD_PACKAGE_STORE/$2/package/tweaks/$2/manifest.conf" || exit 1
-    if [ -n "$CONFIGS" ];then printf 'present\n';else printf 'none\n';fi ;;
+    manifest="$MZD_PACKAGE_STORE/$2/package/tweaks/$2/manifest.conf"
+    mzd_manifest_load "$manifest" || exit 1
+    if [ -n "$CONFIGS" ]; then
+      records=$(awk -v base="${MZD_PACKAGE_MOUNT:-/tmp/mnt/data_persist}" -f "$MZD_PACKAGE_STORE/$2/package/lib/configs.awk" "$manifest") || exit 1
+      printf 'present\n'
+      tab=$(printf '\t')
+      while IFS="$tab" read -r _key kind target _source; do
+        [ -n "$target" ] || continue
+        if [ "$kind" = dir ]; then printf '%s/\n' "$target"; else printf '%s\n' "$target"; fi
+      done <<MZD_CONFIG_RECORDS
+$records
+MZD_CONFIG_RECORDS
+    else printf 'none\n'; fi ;;
   package-info)
     [ "$#" = 2 ] && valid_id "$2" || fail 'Expected a tweak ID.'
     mzd_installer_packages || exit 1
@@ -194,8 +209,16 @@ case "${1:-}" in
         . "$HERE/lib/manifest.sh" && . "$HERE/lib/settings.sh" || exit 1
         mzd_manifest_load "$TWEAK/manifest.conf" && [ "$ID" = "$2" ] || exit 1
         settings_action=$3; shift 3
+        unset MZD_SETTINGS_LIVE
         settings_temp=$(mktemp /tmp/mzd-run-settings.XXXXXX) || exit 1
-        trap 'rm -f "$settings_temp"' 0
+        live_temp=''
+        trap 'rm -f "$settings_temp"; [ -z "$live_temp" ] || rm -f "$live_temp"' 0
+        if [ "${SETTINGS_HAS_CHOICE:-false}" = true ]; then
+          live_temp=$(mktemp /tmp/mzd-live-settings.XXXXXX) || exit 1
+          if /bin/sh "$TWEAK/run.sh" settings > "$live_temp" 2>/dev/null; then
+            MZD_SETTINGS_LIVE=$live_temp; export MZD_SETTINGS_LIVE
+          fi
+        fi
         mzd_settings_normalize "$TWEAK/manifest.conf" "$@" > "$settings_temp" || exit 1
         MZD_SETTINGS_FILE=$settings_temp; export MZD_SETTINGS_FILE
         cd "$TWEAK" || exit 1

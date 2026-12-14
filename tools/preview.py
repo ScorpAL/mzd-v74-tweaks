@@ -31,6 +31,7 @@ def parse_args():
     parser.add_argument("--restore", action="store_true", help="Show recovery demo")
     parser.add_argument("--restore-denied", action="store_true", help="Show recovery denied demo")
     parser.add_argument("--broken-uninstall", action="store_true", help="Show broken uninstall demo")
+    parser.add_argument("--keep-config", "--keep-configuration", dest="keep_config", action="store_true", help="Show keep configuration prompt demo")
     parser.add_argument("--contributors", action="store_true", help="Show tweak contributors")
     parser.add_argument("--widescreen", action="store_true", help="Preview with widescreen condensed font and horizontal display scaling")
     parser.add_argument("--out", type=pathlib.Path, help="Custom output path for preview HTML")
@@ -148,7 +149,7 @@ def main():
     args = parse_args()
     if args.settings_warning:
         args.settings = True
-    scenarios = [args.docs, args.settings, args.restore, args.restore_denied, args.broken_uninstall, args.messages]
+    scenarios = [args.docs, args.settings, args.restore, args.restore_denied, args.broken_uninstall, args.messages, args.keep_config]
     if sum(bool(s) for s in scenarios) > 1:
         sys.exit("Error: Choose one preview scenario.")
 
@@ -211,25 +212,29 @@ def main():
     widescreen_css = ""
     if args.widescreen:
         fonts_dir = repo / "usb" / "tweaks" / "widescreen" / "assets" / "fonts"
-        reg_font = fonts_dir / "SairaExtraCondensed-Regular.ttf"
-        med_font = fonts_dir / "SairaExtraCondensed-Medium.ttf"
-        if not reg_font.is_file() or not med_font.is_file():
-            sys.exit(f"Error: Widescreen font assets not found in {fonts_dir}")
-        reg_b64 = base64.b64encode(reg_font.read_bytes()).decode("ascii")
-        med_b64 = base64.b64encode(med_font.read_bytes()).decode("ascii")
+        font_specs = (
+            ("Tipperary_ExtraCondensed.ttf", "normal", "normal"),
+            ("Tipperary_ExtraCondensed-Bold.ttf", "bold", "normal"),
+            ("Tipperary_ExtraCondensed-Italic.ttf", "normal", "italic"),
+            ("Tipperary_ExtraCondensed-BoldItalic.ttf", "bold", "italic"),
+        )
+        font_faces = []
+        for filename, weight, style in font_specs:
+            font_path = fonts_dir / filename
+            if not font_path.is_file():
+                sys.exit(f"Error: Widescreen font assets not found in {fonts_dir}")
+            b64 = base64.b64encode(font_path.read_bytes()).decode("ascii")
+            font_faces.append(
+                "@font-face{"
+                "font-family:'Tipperary ExtraCondensed';"
+                f"src:url('data:font/ttf;base64,{b64}') format('truetype');"
+                f"font-weight:{weight};font-style:{style};"
+                "}"
+            )
         widescreen_css = (
             "<style>"
-            "@font-face{"
-            "font-family:'Saira ExtraCondensed';"
-            f"src:url('data:font/ttf;base64,{reg_b64}') format('truetype');"
-            "font-weight:normal;font-style:normal;"
-            "}"
-            "@font-face{"
-            "font-family:'Saira ExtraCondensed';"
-            f"src:url('data:font/ttf;base64,{med_b64}') format('truetype');"
-            "font-weight:bold;font-style:normal;"
-            "}"
-            "html{width:1195px}"
+            + "".join(font_faces)
+            + "html{width:1195px}"
             "body.widescreen{transform:scaleX(1.492537);transform-origin:0 0}"
             "</style>"
         )
@@ -246,6 +251,7 @@ def main():
     recovery_denied_demo = "true" if args.restore_denied else "false"
     recovery_demo = "true" if (args.restore or args.restore_denied) else "false"
     messages_demo = "true" if args.messages else "false"
+    keep_config_demo = "true" if args.keep_config else "false"
 
     init_script = (
         f"<script>"
@@ -259,6 +265,7 @@ def main():
         f"window.previewRecoveryDemo={recovery_demo};"
         f"window.previewRecoveryDeniedDemo={recovery_denied_demo};"
         f"window.previewMessagesDemo={messages_demo};"
+        f"window.previewKeepConfigDemo={keep_config_demo};"
         f"</script>"
         f"<script>{mock}</script>"
     )

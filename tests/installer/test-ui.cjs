@@ -339,7 +339,12 @@ function boot(
           .join("\n") + "\n"
       );
     if (a[0] === "config-info")
-      return ok(usb.configPresent ? "present\n" : "none\n");
+      return ok(
+        usb.configPresent
+          ? "present\n" +
+              (usb.configPaths ? usb.configPaths.join("\n") + "\n" : "")
+          : "none\n"
+      );
     if (a[0] === "event" && a[1] === "focus-poll") {
       const requested = usb.refocusRequested;
       usb.refocusRequested = false;
@@ -406,6 +411,12 @@ function boot(
             "value.log_rotation_size=512\n"
         );
       }
+      if (a[1] === "scripts-runner") {
+        return ok(
+          savedSettings.scriptsRunnerInfo ||
+            "settings_saved=false\nsettings=script timeout\nsetting.script.type=choice\nsetting.script.label=Script\nsetting.script.default=s_1111111111111111\nsetting.script.options=s_1111111111111111 s_2222222222222222 s_3333333333333333\nsetting.script.labels=01-check.sh|backup.sh|wifi.sh\nsetting.script.help=Place .sh files in the scripts/ folder on your USB drive.\nsetting.timeout.type=choice\nsetting.timeout.label=Timeout\nsetting.timeout.default=60\nsetting.timeout.options=30 60 300 0\nsetting.timeout.labels=30 seconds|1 minute|5 minutes|No limit\nsetting.timeout.help=Stops a script if it runs longer than this limit.\nvalue.script=s_1111111111111111\nvalue.timeout=60\n"
+        );
+      }
       if (a[1] !== "settings-example")
         return ok("settings_saved=true\nsettings=\n");
       const text =
@@ -470,6 +481,9 @@ function boot(
           (includeCommand ? "hello\n" : "") +
           (includeExports
             ? "backup-jci\nlogs-collector\nrestore-originals\n"
+            : "") +
+          (Object.prototype.hasOwnProperty.call(usb.manifests, "scripts-runner")
+            ? "scripts-runner\n"
             : "")
       );
     if (a[0] === "manifest") {
@@ -742,9 +756,25 @@ function updateOffer(usbVersion, installedVersion) {
   return r;
 }
 
-function installedWithConfig() {
+function installedWithConfig(configPaths, manifestConfig) {
   const r = boot();
   r.usb.configPresent = true;
+  if (manifestConfig) {
+    r.usb.manifests["patch-example"] =
+      fs
+        .readFileSync(
+          path.join(ROOT, "../development/examples/patch/manifest.conf"),
+          "utf8"
+        )
+        .replace(/\n*$/, "\n") + manifestConfig;
+  }
+  if (configPaths !== undefined) {
+    r.usb.configPaths = configPaths;
+  } else {
+    r.usb.configPaths = [
+      "/tmp/mnt/data_persist/mzd-tweaks/data/patch-example/settings.conf"
+    ];
+  }
   r.states["patch-example"] = "installed";
   r.click("refresh");
   r.pump();
@@ -2213,6 +2243,47 @@ test("CHOICE_PICKER_UI", async (t) => {
   );
 
   await t.test(
+    "scripts-runner displays dynamic .sh script choices and passes the selected token to start-run",
+    () => {
+      x = boot(null, false, false, false, false);
+      x.usb.manifests["scripts-runner"] = fs.readFileSync(
+        path.join(ROOT, "tweaks/scripts-runner/manifest.conf"),
+        "utf8"
+      );
+      x.states["scripts-runner"] = "uninstalled";
+      x.click("refresh");
+      x.pump();
+      x.nodes.tabs.children
+        .find((n) => n.textContent.indexOf("Tools") === 0)
+        .onclick();
+      x.click("tweak-scripts-runner");
+      x.pump();
+      assert.equal(
+        x.nodes["dialog-settings"]
+          .getElementsByTagName("button")
+          .find((n) => n.id === "setting-script-choice").textContent,
+        "01-check.sh"
+      );
+      x.click("setting-script-choice");
+      x.click("choice-option-1");
+      assert.equal(
+        x.nodes["dialog-settings"]
+          .getElementsByTagName("button")
+          .find((n) => n.id === "setting-script-choice").textContent,
+        "backup.sh"
+      );
+      x.click("action");
+      x.pump();
+      assert.deepEqual(Array.from(x.calls.find((a) => a[0] === "start-run")), [
+        "start-run",
+        "scripts-runner",
+        "script=s_2222222222222222",
+        "timeout=60"
+      ]);
+    }
+  );
+
+  await t.test(
     "user settings warnings are rendered as message warnings in the settings section",
     () => {
       x = boot(null, false, false, false, true);
@@ -3216,7 +3287,31 @@ test("REPLUG_FOCUS_UI", async (t) => {
 test("MUTABLE_CONFIG_UI", async (t) => {
   await t.test("Keep runs the uninstall with --preserve-config", () => {
     x = installedWithConfig();
-    assert.equal(x.nodes["dialog-title"].textContent, "Keep configuration?");
+    assert.equal(
+      x.nodes["dialog-title"].textContent,
+      "Patch Example - Keep configuration?"
+    );
+    assert.equal(x.nodes["dialog-heading"].className, "");
+    assert.equal(x.nodes["dialog-state"].textContent, "");
+    assert.equal(x.nodes["dialog-body"].className, "keep-config");
+    assert.equal(x.nodes["dialog-body"].scrollTop, 0);
+    assert(
+      x.nodes["dialog-description"].textContent.includes(
+        "Keep this tweak's configuration and user data for a later installation?"
+      )
+    );
+    assert(
+      x.nodes["dialog-description"].textContent.includes(
+        "Configuration location:"
+      )
+    );
+    assert(
+      x.nodes["dialog-description"].textContent.includes(
+        "/tmp/mnt/data_persist/mzd-tweaks/data/patch-example/settings.conf"
+      )
+    );
+    assert.equal(x.nodes["dialog-meta"].className, "");
+    assert.equal(x.nodes["dialog-meta"].children.length, 0);
     assert(!x.calls.some((a) => a[0] === "action" && a[2] === "uninstall"));
     x.click("action");
     assert.equal(x.nodes["dialog-title"].textContent, "Patch Example");
@@ -3228,6 +3323,54 @@ test("MUTABLE_CONFIG_UI", async (t) => {
           a[0] === "action" &&
           a[2] === "uninstall" &&
           a[3] === "--preserve-config"
+      )
+    );
+  });
+
+  await t.test("Multiple config paths use plural label", () => {
+    x = installedWithConfig([
+      "/tmp/mnt/data_persist/mzd-tweaks/data/patch-example/prefs.conf",
+      "/tmp/mnt/data_persist/mzd-tweaks/data/patch-example/state/"
+    ]);
+    assert(
+      x.nodes["dialog-description"].textContent.includes(
+        "Configuration locations:"
+      )
+    );
+    assert(
+      x.nodes["dialog-description"].textContent.includes(
+        "/tmp/mnt/data_persist/mzd-tweaks/data/patch-example/prefs.conf"
+      )
+    );
+    assert(
+      x.nodes["dialog-description"].textContent.includes(
+        "/tmp/mnt/data_persist/mzd-tweaks/data/patch-example/state/"
+      )
+    );
+  });
+
+  await t.test("Empty path list falls back to manifest config paths", () => {
+    x = installedWithConfig(
+      [],
+      "config.prefs.path=/tmp/mnt/data_persist/mzd-tweaks/data/patch-example/prefs.conf\n"
+    );
+    assert.equal(
+      x.nodes["dialog-title"].textContent,
+      "Patch Example - Keep configuration?"
+    );
+    assert(
+      x.nodes["dialog-description"].textContent.includes(
+        "/tmp/mnt/data_persist/mzd-tweaks/data/patch-example/prefs.conf"
+      )
+    );
+  });
+
+  await t.test("Rejects malformed config path response", () => {
+    x = installedWithConfig(["relative/bad.conf"]);
+    assert.equal(x.nodes["dialog-title"].textContent, "Cannot uninstall");
+    assert(
+      x.nodes["dialog-output"].textContent.includes(
+        "Invalid configuration response"
       )
     );
   });
@@ -3550,7 +3693,13 @@ test("AGGREGATE_RECOVERY", async (t) => {
 
 test("SSH_CONDITIONAL_KEY_MANIFEST", () => {
   const raw = fs.readFileSync(path.join(ROOT, "tweaks/ssh/manifest.conf"), "utf8");
-  assert.equal(parseConf("ssh", raw).id, "ssh");
+  const parsed = parseConf("ssh", raw);
+  assert.equal(parsed.id, "ssh");
+  const wifiSetting = parsed.settingDefs.find((d) => d.key === "wifi_on_start");
+  assert(wifiSetting, "Missing wifi_on_start setting");
+  assert.equal(wifiSetting.type, "boolean");
+  assert.equal(wifiSetting.default, "false");
+  assert.equal(wifiSetting.label, "Turn Wi-Fi on unit start");
   for (const invalid of [
     raw.replace("asset=public.key", "asset=../public.key"),
     raw.replace("asset_source=public.key", "asset_source=../public.key"),
@@ -3690,6 +3839,35 @@ test("DOCUMENTATION_MODAL_UI", async (t) => {
 
 test("installer stylesheet prefers widescreen font when available", () => {
   const css = fs.readFileSync(path.join(ROOT, "ui/style.css"), "utf8");
-  const matches = css.match(/"Saira ExtraCondensed",\s*"Tipperary",\s*Arial,\s*sans-serif/g) || [];
+  const matches = css.match(/"Tipperary ExtraCondensed",\s*"Tipperary",\s*Arial,\s*sans-serif/g) || [];
   assert.equal(matches.length, 3);
+});
+
+test("dialog heading styling is consistent across modal modes", () => {
+  const css = fs.readFileSync(path.join(ROOT, "ui/style.css"), "utf8");
+  assert(!css.includes("#dialog-heading.detail-heading"));
+  const headingMatch = css.match(/#dialog-heading\s*\{([^}]+)\}/);
+  assert(headingMatch, "expected #dialog-heading rule");
+  assert(headingMatch[1].includes("top: 16px"));
+  assert(headingMatch[1].includes("font-size: 26px"));
+  assert(headingMatch[1].includes("line-height: 25px"));
+  assert(headingMatch[1].includes("white-space: normal"));
+  assert(headingMatch[1].includes("max-height: 50px"));
+  const bodyMatch = css.match(/#dialog-body\s*\{([^}]+)\}/);
+  assert(bodyMatch, "expected #dialog-body rule");
+  assert(bodyMatch[1].includes("top: 74px"));
+
+  const x = boot();
+  x.nodes.tabs.children
+    .find((n) => n.textContent.indexOf("Interface") === 0)
+    .onclick();
+  x.click("tweak-patch-example");
+  x.pump();
+  assert.equal(x.nodes["dialog-heading"].className, "");
+  x.click("action");
+  assert.equal(x.nodes["dialog-heading"].className, "");
+  assert.equal(x.nodes["dialog-state"].textContent, "Installing");
+  x.pump();
+  assert.equal(x.nodes["dialog-heading"].className, "");
+  assert.equal(x.nodes["dialog-state"].textContent, "Install completed");
 });

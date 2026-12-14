@@ -1,0 +1,240 @@
+name: Publish release
+
+# Publishes a release from its reviewed notes. It runs when a release pull request
+# opened by release.yml (branch release/<tag>, author github-actions[bot]) is
+# merged into main. To retry after a failed run, fix the cause (for notes, through
+# a pull request to main) and run it manually from main:
+#   gh workflow run publish-release.yml --ref main -f tag=X.Y.Z
+# It validates the tag again (build/release-tag.sh), checks that releases/<tag>.md
+# still belongs to the tagged commit (its first-line marker), builds the ZIP of
+# usb/ at that commit (build/release-zip.sh) and creates the GitHub release. The
+# scripts come from main, never from the tag, because this job can write.
+# The release stays a draft until the ZIP upload is verified; a failed or
+# cancelled run deletes its draft. A run killed outright can still leave a draft,
+# which build/release-absent.sh then reports. The merged release branch is
+# deleted whether publishing succeeds or not.
+#
+# Closing a release pull request without merging deletes its branch, so the
+# release can be prepared again. Both jobs run only in piotrmocko/mzd-v74-tweaks,
+# never in a fork.
+on:
+  pull_request:
+    types: [closed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag whose releases/<tag>.md is on main (X.Y.Z or X.Y.Z-suffix)
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  # One group per release branch name, for both triggers.
+  group: publish-${{ github.event.inputs.tag && format('release/{0}', github.event.inputs.tag) || github.event.pull_request.head.ref }}
+  cancel-in-progress: false
+
+jobs:
+  discard:
+    if: >-
+      github.repository == 'piotrmocko/mzd-v74-tweaks' &&
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.merged == false &&
+      startsWith(github.event.pull_request.head.ref, 'release/') &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login == 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Delete the branch of the closed release pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: |
+          if ! out=$(gh api --method DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$BRANCH" 2>&1); then
+            case $out in
+              *'Reference does not exist'*) echo "Branch '$BRANCH' is already deleted." ;;
+              *)
+                echo "::error::Could not delete branch '$BRANCH': $out. Delete it before preparing the release again: gh api --method DELETE repos/$GITHUB_REPOSITORY/git/refs/heads/$BRANCH"
+                exit 1
+                ;;
+            esac
+          fi
+
+  publish:
+    if: >-
+      github.repository == 'piotrmocko/mzd-v74-tweaks' &&
+      ((github.event_name == 'pull_request' &&
+        github.event.pull_request.merged == true &&
+        startsWith(github.event.pull_request.head.ref, 'release/') &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        github.event.pull_request.user.login == 'github-actions[bot]') ||
+       github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      HEAD_REF: ${{ github.event.pull_request.head.ref }}
+      TAG_INPUT: ${{ github.event.inputs.tag }}
+      # The commit the merge created on main; main's head for a manual run.
+      SOURCE_SHA: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+    steps:
+      - name: Require a manual run from main
+        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Run Publish release from main: gh workflow run publish-release.yml --ref main -f tag=$TAG_INPUT"
+          exit 1
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate the tag and the reviewed notes
+        id: release
+        run: |
+          set -euo pipefail
+          if [ -n "$HEAD_REF" ]; then
+            tag=${HEAD_REF#release/}
+          else
+            tag=$TAG_INPUT
+          fi
+          facts=$(sh build/release-tag.sh "$tag")
+          sha=$(printf '%s\n' "$facts" | sed -n 's/^sha=//p')
+
+          notes="releases/$tag.md"
+          retry="then run: gh workflow run publish-release.yml --ref main -f tag=$tag"
+          mkdir -p dist
+          if ! git show "$SOURCE_SHA:$notes" > dist/notes-reviewed.md 2> dist/git-show.err; then
+            pr=$(gh pr list --head "release/$tag" --state open --json url,isCrossRepository \
+              --jq '[.[] | select(.isCrossRepository | not)] | .[0].url // empty')
+            if [ -n "$pr" ]; then
+              echo "::error::$notes is not on main yet. Merge its release pull request to publish: $pr"
+            else
+              echo "::error::Could not read $notes in $SOURCE_SHA: $(head -n 1 dist/git-show.err). Prepare the release first: gh workflow run release.yml --ref $tag"
+            fi
+            exit 1
+          fi
+          marker="<!-- release: $tag $sha -->"
+          found=$(head -n 1 dist/notes-reviewed.md)
+          if [ "$found" != "$marker" ]; then
+            # Show both lines: a different commit in the found line means the
+            # tag moved, and only release.yml runs Validate tweaks on a tagged
+            # commit, so the notes must not simply be pointed at the new one.
+            echo "::error::The first line of $notes is '$found', expected '$marker'. If only the marker text was edited and its commit is $sha, restore it through a pull request to main, $retry. If its commit differs, tag $tag was moved after its notes were prepared and $sha has not passed the Validate tweaks checks: move the tag back, $retry; or remove $notes from main through a pull request and prepare the release again (gh workflow run release.yml --ref $tag)."
+            exit 1
+          fi
+          # Drop the marker line and the blank lines that follow it.
+          tail -n +2 dist/notes-reviewed.md | sed '/./,$!d' > dist/release-notes.md
+          if [ ! -s dist/release-notes.md ]; then
+            echo "::error::$notes has no release notes. Add them through a pull request to main, $retry"
+            exit 1
+          fi
+
+          # The ZIP script from main runs on the tagged tree after the checkout.
+          cp build/release-zip.sh "$RUNNER_TEMP/release-zip.sh"
+          {
+            printf 'tag=%s\n' "$tag"
+            printf '%s\n' "$facts"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Build the release ZIP
+        id: zip
+        env:
+          SHA: ${{ steps.release.outputs.sha }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          git checkout --quiet --detach "$SHA"
+          archive="dist/mzd-v74-tweaks-$TAG.zip"
+          sh "$RUNNER_TEMP/release-zip.sh" "$archive"
+          printf 'archive=%s\n' "$archive" >> "$GITHUB_OUTPUT"
+
+      - name: Publish the release
+        id: publish
+        env:
+          ARCHIVE: ${{ steps.zip.outputs.archive }}
+          TAG: ${{ steps.release.outputs.tag }}
+          PRERELEASE: ${{ steps.release.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          release_flags=(--draft)
+          if [ "$PRERELEASE" = "true" ]; then
+            release_flags+=(--prerelease)
+          fi
+          # Set before creating, so a run that fails or is cancelled during the
+          # upload still deletes its draft.
+          echo "draft_created=true" >> "$GITHUB_OUTPUT"
+          gh release create "$TAG" "$ARCHIVE" \
+            --title "$TAG" \
+            --notes-file dist/release-notes.md \
+            --verify-tag \
+            "${release_flags[@]}"
+
+          expected="$(basename "$ARCHIVE") $(wc -c < "$ARCHIVE" | tr -d ' ')"
+          assets=$(gh release view "$TAG" --json assets \
+            --jq '.assets[] | select(.state == "uploaded") | .name + " " + (.size | tostring)')
+          if [ "$assets" != "$expected" ]; then
+            echo "::error::Draft release assets are '$assets', expected '$expected'."
+            exit 1
+          fi
+          gh release edit "$TAG" --draft=false
+
+      - name: Delete the draft release of the failed run
+        if: (failure() || cancelled()) && steps.publish.outputs.draft_created == 'true'
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          # stderr goes to a file, so that a notice from gh cannot change the parsed value.
+          err="$RUNNER_TEMP/release-view.err"
+          if out=$(gh release view "$TAG" --json isDraft,author --jq '"\(.isDraft) \(.author.login)"' 2> "$err"); then
+            case $out in
+              'true github-actions[bot]')
+                gh release delete "$TAG" --yes
+                echo "Deleted the draft release '$TAG'."
+                ;;
+              true*)
+                echo "::error::Draft release '$TAG' was not created by github-actions[bot] ($out); it was left in place. Check it, delete it if unwanted (gh release delete $TAG --yes), then run: gh workflow run publish-release.yml --ref main -f tag=$TAG"
+                exit 1
+                ;;
+              *)
+                echo "::error::Release '$TAG' is public although this run failed ($out). Check its ZIP and notes."
+                exit 1
+                ;;
+            esac
+          elif grep -q 'release not found' "$err"; then
+            echo "::warning::No draft release '$TAG' found to delete. If one appears, delete it (gh release delete $TAG --yes) before running Publish release again."
+          else
+            echo "::error::Could not check the draft release '$TAG': $(cat "$err")"
+            exit 1
+          fi
+
+      # A merged release branch has no further use, even when publishing failed.
+      # A manual run deletes it only on success: a failed one may have a wrong
+      # tag, or a release pull request that is still open.
+      - name: Delete the release branch
+        if: always() && (env.HEAD_REF != '' || success())
+        run: |
+          branch=${HEAD_REF:-release/$TAG_INPUT}
+          if ! out=$(gh api --method DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$branch" 2>&1); then
+            case $out in
+              *'Reference does not exist'*) echo "Branch '$branch' is already deleted." ;;
+              *) echo "::warning::Could not delete branch '$branch': $out. Delete it with: gh api --method DELETE repos/$GITHUB_REPOSITORY/git/refs/heads/$branch" ;;
+            esac
+          fi
+
+      # The pull request is merged and its branch deleted by now, so say how to
+      # retry, whichever step failed.
+      - name: Explain how to retry
+        if: failure() && env.HEAD_REF != ''
+        run: |
+          echo "::error::Publishing ${HEAD_REF#release/} failed after its release pull request was merged. Fix the cause shown above, then run: gh workflow run publish-release.yml --ref main -f tag=${HEAD_REF#release/}"

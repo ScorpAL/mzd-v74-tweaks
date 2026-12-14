@@ -5,17 +5,29 @@ on:
   pull_request:
     branches: [development]
   workflow_dispatch:
+  # Called by release.yml for the tagged commit. Empty ref: the event's commit.
+  workflow_call:
+    inputs:
+      ref:
+        description: Commit to check out and validate
+        required: false
+        type: string
+        default: ''
 permissions:
   contents: read
+# A call from release.yml gets a group keyed on the caller's run and is never
+# cancelled, so a manual run from the same tag cannot cancel the release checks.
 concurrency:
-  group: validate-${{ github.ref }}
-  cancel-in-progress: true
+  group: validate-${{ inputs.ref && format('call-{0}', github.run_id) || github.ref }}
+  cancel-in-progress: ${{ !inputs.ref }}
 jobs:
   contract:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -102,6 +114,8 @@ jobs:
         run: python tests/contract/test_hello.py
       - name: Test Terminal entrypoint
         run: python tests/contract/test_terminal.py
+      - name: Test Scripts Runner entrypoint
+        run: python tests/contract/test_scripts_runner.py
       - name: Test drivedash Lua domain
         run: |
           lua5.1 tests/tweaks/drivedash/batch.lua
@@ -120,6 +134,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
       # The fingerprint of the files of the build and of its checks (not the README), as prepare.sh computes it:
       # a change in any of them builds and checks again. prepare.sh holds the only list of these files.
       - name: Fingerprint the build and check files
@@ -165,6 +181,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
       - uses: actions/download-artifact@v4
         with:
           name: cmu-busybox
@@ -186,6 +204,8 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -196,6 +216,8 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

@@ -67,10 +67,13 @@ for id_, runner in CASES.items():
         test_file = f'test_{id_.replace("-", "_")}.py'
         subprocess.run([sys.executable, str(Path(__file__).with_name(test_file))], check=True)
         continue
-    if runner == 'widescreen':
-        subprocess.run([sys.executable, str(Path(__file__).with_name('test_widescreen.py'))], check=True)
+    if runner in ['widescreen', 'boot-animation']:
+        # Contract run plus the tweak's own behavior and coexistence test.
+        module = 'test_' + id_.replace('-', '_') + '.py'
+        subprocess.run([sys.executable, str(Path(__file__).with_name(module))], check=True)
+        subprocess.run([sys.executable, str(Path(__file__).resolve().parents[1] / 'tweaks' / id_ / module)], check=True)
         continue
-    if runner in ['export-command', 'restore-command', 'terminal-command']: continue
+    if runner in ['export-command', 'restore-command', 'scripts-runner-command', 'terminal-command']: continue
     assert runner == 'shared-patch', 'Add a dedicated runner for this implementation.'
     with tempfile.TemporaryDirectory(prefix='cmu-contract-') as directory:
         base = Path(directory); usb = base / 'usb'; usb.mkdir()
@@ -124,6 +127,7 @@ esac
         source = source.replace('mzd_manifest_load "$HERE/manifest.conf" || exit 1',
             'mzd_manifest_load "$HERE/manifest.conf" || exit 1\nLOCK=' + shlex.quote(bp(lock)))
         source = re.sub(r'^SERVICE=.*$', 'SERVICE=' + shlex.quote(bp(service)), source, flags=re.M)
+        source = re.sub(r'^RAM=.*$', 'RAM=' + shlex.quote(bp(base / 'ssh-runtime')), source, flags=re.M)
         write(p, source)
         for lib in (usb / 'lib').glob('*.sh'):
             text = lib.read_text(encoding='utf-8').replace('/jci/version.ini', bp(version))
@@ -421,20 +425,92 @@ esac
                 managed('install');managed('status','installed')
                 if id_=='ssh':
                     assert 'ssh_password=enabled' in (service/'settings.conf').read_text()
+                    assert 'wifi_on_start=false' in (service/'settings.conf').read_text()
                     managed('uninstall')
+                    # Legacy 2-key install updates cleanly to the 3-key schema with wifi_on_start=false.
+                    manifest=worker/'manifest.conf'
+                    orig_manifest=manifest.read_text()
+                    orig_settings=(worker/'assets/settings.conf').read_text()
+                    legacy_manifest='\n'.join(l for l in orig_manifest.splitlines() if not l.startswith('setting.wifi_on_start.'))+'\n'
+                    legacy_manifest=legacy_manifest.replace('version=1.0.0','version=0.8.12').replace('settings=ssh_key ssh_password wifi_on_start','settings=ssh_key ssh_password')
+                    write(manifest,legacy_manifest)
+                    write(worker/'assets/settings.conf','ssh_key=ignore\nssh_password=enabled\n')
+                    key='ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQCTest fixture\n'
+                    write(usb/'user/ssh/public.key',key)
+                    managed('install',settings=('ssh_key=install','ssh_password=disabled'))
+                    assert 'wifi_on_start' not in (service/'settings.conf').read_text()
+                    write(manifest,orig_manifest);write(worker/'assets/settings.conf',orig_settings)
+                    managed('update')
+                    managed('status','installed')
+                    assert 'ssh_key=install' in (service/'settings.conf').read_text()
+                    assert 'ssh_password=disabled' in (service/'settings.conf').read_text()
+                    assert 'wifi_on_start=false' in (service/'settings.conf').read_text()
+                    assert (persist/'installed/ssh/package/settings.conf').read_bytes()==(service/'settings.conf').read_bytes()
+                    managed('uninstall')
+                    (usb/'user/ssh/public.key').unlink()
+                    # USB user/ssh/settings.conf overrides manifest defaults when omitted.
+                    write(usb/'user/ssh/settings.conf','wifi_on_start=true\n')
+                    managed('install')
+                    assert 'wifi_on_start=true' in (service/'settings.conf').read_text()
+                    managed('uninstall')
+                    (usb/'user/ssh/settings.conf').unlink()
                     # Ignored key files must never enter the service or immutable snapshot.
                     write(usb/'user/ssh/public.key','unsupported-key fixture\n')
                     managed('install',settings=('ssh_key=ignore','ssh_password=enabled'))
+                    assert 'wifi_on_start=false' in (service/'settings.conf').read_text()
                     assert not (service/'public.key').read_text()
                     snapshot=persist/'installed/ssh/package'
                     assert not (snapshot/'tweaks/ssh/assets/public.key').read_text()
                     assert list(snapshot.rglob('public.key'))==[snapshot/'tweaks/ssh/assets/public.key']
                     managed('uninstall')
+                    # Post-firmware-flash recovery: stock stage_wifi.sh without .org backup.
+                    saved_target=target.read_bytes()
+                    saved_backup=backup.read_bytes() if backup.exists() else None
+                    ssh_ram=base/'ssh-runtime'
+                    def simulate_ssh_reflash():
+                        write(target,original)
+                        backup.unlink(missing_ok=True)
+                    write(target,original);backup.unlink(missing_ok=True)
+                    managed('install');managed('status','installed')
+                    simulate_ssh_reflash()
+                    events.unlink(missing_ok=True)
+                    run(['status'],'broken',reason=True)
+                    managed('uninstall')
+                    assert target.read_text()==original and not backup.exists()
+                    assert not service.exists() and not (persist/'installed/ssh').exists()
+                    managed('install');simulate_ssh_reflash()
+                    (service/'service.sh').unlink()
+                    managed('uninstall')
+                    assert not service.exists() and not (persist/'installed/ssh').exists()
+                    managed('install');simulate_ssh_reflash()
+                    shutil.rmtree(service)
+                    managed('status','broken')
+                    managed('uninstall')
+                    assert not (persist/'installed/ssh').exists()
+                    managed('install');simulate_ssh_reflash()
+                    orig_cfg=(service/'sshd_config').read_bytes()
+                    write(service/'sshd_config','foreign config\n')
+                    managed('uninstall',code=1)
+                    assert (service/'sshd_config').read_text()=='foreign config\n' and (persist/'installed/ssh').exists()
+                    (service/'sshd_config').write_bytes(orig_cfg)
+                    write(service/'custom.txt','keep me\n')
+                    managed('uninstall',code=1)
+                    assert (service/'custom.txt').read_text()=='keep me\n' and (persist/'installed/ssh').exists()
+                    (service/'custom.txt').unlink()
+                    (service/'service.sh').unlink();ssh_ram.mkdir()
+                    managed('uninstall',code=1)
+                    assert service.exists() and (persist/'installed/ssh').exists()
+                    ssh_ram.rmdir()
+                    managed('uninstall')
+                    assert not service.exists() and not (persist/'installed/ssh').exists()
+                    target.write_bytes(saved_target)
+                    if saved_backup is not None: backup.write_bytes(saved_backup)
                     key='ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQCTest fixture\n'
                     write(usb/'user/ssh/public.key',key)
-                    managed('install',settings=('ssh_key=install','ssh_password=disabled'))
+                    managed('install',settings=('ssh_key=install','ssh_password=disabled','wifi_on_start=true'))
                     assert (service/'public.key').read_text()==key
                     assert 'ssh_password=disabled' in (service/'settings.conf').read_text()
+                    assert 'wifi_on_start=true' in (service/'settings.conf').read_text()
                     snapshot=persist/'installed/ssh/package'
                     assert (snapshot/'tweaks/ssh/assets/public.key').read_text()==key
                     assert (snapshot/'settings.conf').read_bytes()==(service/'settings.conf').read_bytes()
@@ -448,6 +524,7 @@ esac
                     managed('update')
                     assert (service/'public.key').read_text()==key
                     assert 'ssh_password=disabled' in (service/'settings.conf').read_text()
+                    assert 'wifi_on_start=true' in (service/'settings.conf').read_text()
                     (usb/'user/ssh/public.key').unlink()
                     write(worker/'assets/public.key','changed USB key\n')
                 # A newer USB payload/patch must not be used for the saved uninstall.

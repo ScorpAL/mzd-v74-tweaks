@@ -6,6 +6,7 @@
     if (window.previewBrokenUninstallDemo) states.ssh = "broken";
     if (window.previewRecoveryDemo) states["patch-example-two"] = "broken";
     if (window.previewRecoveryDeniedDemo) states["patch-example"] = "unavailable";
+    if (window.previewKeepConfigDemo) states["android-auto"] = "installed";
     var jobs = {}, nextJob = 0, sample = 0;
     var oldModification = true, recoveryHash = "0123456789abcdef0123456789abcdef";
 
@@ -85,6 +86,15 @@
             }).join("\n")+(keys.length?"\n":""));
         }
         if(args[0]==="update-info")return ok("",1,"No update in the offline preview.");
+        // Offline mock: lists raw manifest paths; the device resolves them against persistent storage.
+        if(args[0]==="config-info") {
+            var cLines=(manifests[id]||"").split("\n"), cPaths=[];
+            for(var ci=0;ci<cLines.length;ci++) {
+                var cMatch=/^config\.[^.\r\n]+\.path=(.+)$/.exec(cLines[ci].replace(/\r$/,""));
+                if(cMatch)cPaths.push(cMatch[1]);
+            }
+            return ok(cPaths.length ? "present\n"+cPaths.join("\n")+"\n" : "none\n");
+        }
         if(args[0]==="readme-info")return ok(Object.prototype.hasOwnProperty.call(readmes, id) ? "present\n" : "none\n");
         if(args[0]==="readme")return Object.prototype.hasOwnProperty.call(readmes, id) ? ok(readmes[id]) : ok("", 1, "Documentation file is missing.");
         if (args[0] === "list") return ok(Object.keys(manifests).join("\n")+"\n");

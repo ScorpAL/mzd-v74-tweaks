@@ -24,7 +24,7 @@ button,
 input,
 select,
 textarea {
-    font-family: 'Saira ExtraCondensed', "Tipperary", Arial, Helvetica, sans-serif !important;
+    font-family: 'Tipperary ExtraCondensed', "Tipperary", Arial, Helvetica, sans-serif !important;
 }
 
 /*
@@ -170,7 +170,7 @@ body.widescreen.mzd-coins-60:not(.mzd-layout-flat) .MainMenuCtrl .mzd-coin-highl
 
 /*
  * Small standalone UI icons (0.63 horizontal compensation):
- * bottom buttons (UMP), header/status bar, SBN notifications, dialpad, keyboard.
+ * bottom buttons (UMP), header/status bar, SBN and Wink notifications, dialpad, keyboard.
  */
 body.widescreen .Ump3CtrlButtonIcon,
 body.widescreen .StatusBarCtrlHomeBtn,
@@ -184,6 +184,7 @@ body.widescreen .SbnCtrl_Style04_Image1,
 body.widescreen .SbnCtrl_Style05_Image1,
 body.widescreen .SbnCtrl_Style07_Image1,
 body.widescreen .SbnCtrlInlineGraphic,
+body.widescreen .WinkStyle5Image1,
 body.widescreen .InCall2ContactImageFrame,
 body.widescreen .Messaging2CtrlSenderIcon,
 body.widescreen .Messaging2CtrlAttachmentIcon,
@@ -323,26 +324,10 @@ body.widescreen .ScreenSettings2CtrlRHDCVCBtn_Ds {
     left: 666px !important;
 }
 
-body.widescreen .InCall2ContactName,
-body.widescreen .InCall2ContactElapsedTime,
-body.widescreen .ClockSettings2CtrlHoursTensDigit,
-body.widescreen .ClockSettings2CtrlHoursOnesDigit,
-body.widescreen .ClockSettings2CtrlMinutesTensDigit,
-body.widescreen .ClockSettings2CtrlMinutesOnesDigit {
-    line-height: 100% !important;
-}
-
-body.widescreen .Ump3CtrlTooltipBalloon {
-    line-height: 120% !important;
-}
-
-body.widescreen .TemplateWithStatus {
-    line-height: 250% !important;
-}
-
 body.widescreen .ClockSettings2CtrlHoursTensDigitFrame,
 body.widescreen .ClockSettings2CtrlHoursOnesDigitFrame,
 body.widescreen .ClockSettings2CtrlMinutesTensDigitFrame,
 body.widescreen .ClockSettings2CtrlMinutesOnesDigitFrame {
     text-align: center !important;
 }
+

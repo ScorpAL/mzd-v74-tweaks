@@ -24,7 +24,10 @@ CASES = {
     'backup-jci': 'export-command',
     'logs-collector': 'export-command',
     'restore-originals': 'restore-command',
+    'scripts-runner': 'scripts-runner-command',
     'terminal': 'terminal-command',
     'ssh': 'shared-patch',
     'widescreen': 'widescreen',
+    'lvds-handshake-fix': 'component-bundle',
+    'boot-animation': 'boot-animation',
 }

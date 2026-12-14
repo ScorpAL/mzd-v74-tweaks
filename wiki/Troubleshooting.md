@@ -1,10 +1,31 @@
 # 🔧 Troubleshooting
 
 ## ❌ The Installer Does Not Open
-- Check that your firmware version is **`74.00.324`** (✅ [Compatibility & Firmware Update](Compatibility-and-Firmware-Update)).
+- Check that your firmware version is **`74.00.324`** or **`74.00.324A`** (✅ [Compatibility & Firmware Update](Compatibility-and-Firmware-Update)).
+- Make sure you downloaded **`mzd-v74-tweaks-X.Y.Z.zip`** from **Assets** on Releases — **not** GitHub's *"Source code (zip)"*.
 - Make sure your USB drive is formatted as **FAT32** (32 GB or smaller recommended).
-- Make sure you copied the **contents** of the release ZIP (or `usb/` folder) directly to the **root** of the USB drive — not inside another subfolder. Both `jci-autoupdate` and the long `.up` file must be in the root folder.
+- Make sure you copied the **contents** of `mzd-v74-tweaks-X.Y.Z.zip` (or `usb/` folder) directly to the **root** of the USB drive — not inside another subfolder. Both `jci-autoupdate` and the long `.up` file must be in the root folder.
 - Try the other USB port in your car, and unplug any other USB drives or phones first.
+
+## 🔌 Exit Button Stops Working After Unplugging USB
+If you unplug the USB drive while the **MZD Tweaks** installer is still open, tapping **Exit** fails (`Exit failed; retry Exit`) because the installer triggers its close event via `installer.sh` on the USB stick.
+- **How to recover:** Plug the same USB drive back into the car, wait a few seconds for it to reconnect, and tap **Exit** (or **Restart**). Alternatively, if no installation or backup is running, hold **NAV + MUTE** for ~10 seconds to reboot Mazda Connect manually.
+- **Prevention:** Always tap **Exit** or **Restart** and wait until Mazda Connect returns before unplugging the USB drive.
+
+## 🌑 Screen Goes Dark (Backlight Turned Off)
+If the Mazda Connect screen suddenly goes completely black during setup or while using the Diagnostic **Test Screen** (even though the system is still running):
+- **Why this happens:** On the Diagnostic **Test Screen** script menu (*"Choose a script you would like to run."*), tapping **DISPLAY TOGGLE** turns off the display backlight. Normal brightness controls in Mazda **Settings** cannot turn it back on. *(Current **MZD Tweaks** releases no longer have access to the MZD built-in scripts menu — this only affected the older launcher up to [Release 1.0.1](https://github.com/piotrmocko/mzd-v74-tweaks/releases/tag/1.0.1) and other MP3-based tweak installers.)*
+- **How to check:** Shine a bright flashlight across the screen at an angle — if the backlight is off, you will faintly see the unlit image underneath:
+
+![Shining a flashlight on the dark Mazda Connect screen reveals the unlit display](images/troubleshooting/screen-dark-flashlight.jpg)
+
+- **How to fix:**
+  1. Keep shining a flashlight at the screen so you can see the UI.
+  2. On the **Test Screen** script menu, tap **DISPLAY TOGGLE** again to turn the backlight back on:
+
+![Test Screen script menu highlighting DISPLAY TOGGLE](images/troubleshooting/test-screen-display-toggle.png)
+
+  3. **Last resort:** If you are no longer on the script menu and cannot return to it, use the flashlight to navigate to Mazda **Settings > System > Restore Factory Settings** to reset the unit to factory defaults.
 
 ## 🚫 A Tweak Says "Not installed" but Installation Is Refused
 The overview checks saved installation records. If an older test package or legacy MZD-AIO tweak modified the same file without a record, the installer blocks overwriting it for safety.
@@ -30,7 +51,18 @@ If the screen freezes or you need to reboot after changing settings:
 - **Cut-off voice prompts:** Enable **Fix cut-off navigation voice** in **Applications > Android Auto Settings**.
 
 ## 🔐 SSH Is Installed but Cannot Connect
-The **Installed** status only confirms SSH is installed, not that Wi-Fi is connected. Connect your car to a saved Wi-Fi network with auto-connect enabled in Mazda **Settings > Devices > Wi-Fi** first.
+The **Installed** status only confirms SSH is installed, not that Wi-Fi is connected. Connect your car to a saved Wi-Fi network with auto-connect enabled in Mazda **Settings > Devices > Wi-Fi**, and make sure Wi-Fi is turned on — by default Wi-Fi is **not** forced on at startup unless you enable it manually in Mazda settings or reinstall 🔐 [SSH Access](Tweak-SSH) with **Turn Wi-Fi on unit start** set to **On**.
+
+## 🐢 Slow Performance or Laggy Mazda Connect
+If your infotainment screen feels sluggish or slow to respond (especially if you already use Android Auto or Apple CarPlay for navigation instead of Mazda's built-in maps):
+- **Try unplugging your stock Mazda Navigation SD card** (turn the car **OFF** before removing the SD card from the slot). The built-in NNG navigation engine uses significant background RAM and CPU on the CMU, so removing it can noticeably improve responsiveness.
+- **Consequences of removing the Navigation SD card:**
+  - **No stock Mazda Navigation** (built-in maps and routing are unavailable).
+  - **No Traffic Sign Recognition (TSR) / speed limit signs** on the Head-Up Display (HUD) and instrument cluster (Mazda's speed-limit display relies on data from the factory Navigation SD card).
+  - *Android Auto Mod note:* If HUD turn arrows fail to appear with the Navigation SD card removed, open **Applications > Android Auto Settings > Navigation** and turn **Show speed limit with Nav SD** off (`vbs` transport).
+
+## ❄️ FAQ: Can MZD Tweaks Disable the 4°C / 39°F Low-Temperature Beep?
+**No.** The chime/beep when outside temperature drops to 4°C (39°F) or lower is generated directly by the vehicle's **instrument cluster / body control module (IC/BCM)**, not by the MZD Connect infotainment head unit. MZD Tweaks cannot disable or mute it.
 
 ## 📸 Taking Screenshots for Support
 If you need to share what appears on your Mazda Connect screen when asking for help or reporting a bug, see 📸 [Taking Screenshots](Taking-Screenshots).

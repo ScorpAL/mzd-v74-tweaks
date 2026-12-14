@@ -11,8 +11,10 @@ Unlocks touchscreen input while driving in Android Auto, forwards turn-by-turn n
 - **Media control & audio fixes**: Pauses/resumes music on mute, blocks unwanted auto-play, and keeps the ALSA audio channel ready so voice prompts are not clipped.
 - **Display scaling**: Supports factory 7"/8" and aftermarket 10.25"/12.3" screens.
 
-## HUD requirements
+## Compatibility
 
+- **Firmware & USB hub**: Requires **MZD Connect 1** on firmware **74.00.324** (or **74.00.324A**). Both cars with wired OEM Android Auto and cars **without** OEM Android Auto (legacy pre-CarPlay/AA USB hub) should gain **Android Auto (AA)** and **Android Auto Wireless (AAW)** functionality.
+- **Stock MZD Connect only**: Works only with stock MZD Connect (including aftermarket screens viewing the stock MZD system over LVDS), not with navigation or Android Auto running on an aftermarket Android head unit's Android OS side.
 - **Windshield Color HUD**: Fully supported (turn arrows, distances, lane guidance, street names, and SD speed limits).
 - **Combiner HUD**: Supports turn arrows and distances; street names are not supported on combiner displays, and monochrome combiner HUDs do not support SD-card speed limits.
 - **No HUD**: Can be used without a HUD — touchscreen, wireless, and audio fixes all work normally.
@@ -33,9 +35,11 @@ Changes are saved to `/tmp/mnt/data_persist/mzd-tweaks/shims/android-auto/libpat
 - **Touchscreen in Android Auto**: Enables touch input in Android Auto (requires **Touchscreen While Driving** for motion unlock).
 
 ### Wireless connection
-- **Android Auto Wireless**: Enables wireless AA and opens adapter/channel options. The phone receives the Wi-Fi name (`aa_ssid`, default `MazdaAA`) and auto-generated password (`aa_psk`) over Bluetooth.
-  - **Built-in 2.4 GHz (`wlan0`, channels 1–13)**: No adapter needed, but disables the SSH gateway if installed. Turn off the car's own Wi-Fi/hotspot and re-pair your phone after rebooting.
-  - **External USB 5 GHz (`wlan1`, channels 36–48 / 149–165)**: Requires **TP-Link Archer T2U Wi-Fi 5GHz RTL8811AU Driver** and a supported adapter.
+- **Android Auto Wireless**: Enables wireless AA and opens adapter/channel options. The phone receives the Wi-Fi name (`aa_ssid`, default `MazdaAA`) and auto-generated password (`aa_psk`) over Bluetooth. When enabled with **Built-in 2.4 GHz (`wlan0`)**, conditional hint rows appear directly below this row if MZD Wi-Fi / CarPlay Wireless is not turned off (*Turn off MZD Wi-Fi and CPW*) or if more than one Bluetooth phone is paired (*Pair only one phone with MZD Bluetooth*).
+  - **Built-in 2.4 GHz (`wlan0`, channels 1–13)**: Turn MZD Wi-Fi **and MZD built-in CarPlay Wireless (CPW)** off, and pair only one phone. MZD built-in CarPlay Wireless uses the same built-in `wlan0` Wi-Fi radio in Access Point mode, so both **Wi-Fi Connected Services** and **Apple CarPlay (CarPlay Wireless / CPW)** must be disabled in MZD **Settings > Devices > Network Management (Wi-Fi)** (or, when the CarPlay Wireless tweak is installed, CPW can be temporarily disabled via `/data_persist/wcp_force_off` and a reboot) for built-in 2.4 GHz AAW to work. To keep SSH access, reinstall the SSH tweak with MZD Wi-Fi turned off.
+  - **External USB 5 GHz (`wlan1`, channels 36–48 / 149–165)**: Requires **TP-Link Archer T2U Wi-Fi 5GHz RTL8811AU Driver** and a supported USB Wi-Fi network adapter (not an AAW dongle).
+  - **Connecting / troubleshooting**: Unpair in MZD Bluetooth settings all phones, in all those phones unpair Mazda Bluetooth device, recommended MZD reboot (**NAV + MUTE**), then **pair again but ONLY ONE phone to Mazda** (reboot once more if AAW still does not connect). Do not use built-in AAW together with an external AAW USB dongle or wireless aftermarket hub: either disable AAW in MZD when using a dongle/hub, or unplug the dongle / disable hub wireless when using MZD AAW (built-in or with a USB 5 GHz Wi-Fi adapter).
+  - **CMU CPU stability**: On lower-powered CMU units **792 MHz** CPU, the AAW connection may drop out and be less stable. Dropouts can also occur on higher-powered 996 MHz CPU units, but less likely.
 
 ### Navigation (HUD)
 - **Show navigation on HUD**: Forwards turn arrows and distances to the HUD.
