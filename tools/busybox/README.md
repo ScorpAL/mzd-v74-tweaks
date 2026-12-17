@@ -149,8 +149,11 @@ After step 3, `build.sh` starts a Debian squeeze i386 container (`debian/eol:squ
 pinned by its digest so it cannot change unnoticed) and runs `in-container.sh` in it.
 
 4. **Install the compilers.** Installs gcc 4.4.5 and eglibc 2.11.3, of the period of the CMU firmware. They
-   come from the Debian archive, so this step needs network. What it prints goes to `apt.log`; if it fails, the
-   last 30 lines are shown.
+   come from the Debian archive, so this step needs network (the container uses the host's network, and the name
+   `archive.debian.org` is looked up by the host and given to the container, because the container's own DNS
+   was unusable on the GitHub runners). What it prints goes to `apt.log`; if it fails, or `apt-get update` could
+   not download an index, the last 30 lines are shown, and the container's `resolv.conf` and a lookup of the
+   archive.
 5. **Generate the configuration.** BusyBox's own configurator reads `cmu_defconfig` and writes the complete
    `.config` (`make defconfig KBUILD_DEFCONFIG=cmu_defconfig`): our decisions, and BusyBox's default for every
    other option.

@@ -89,8 +89,17 @@ echo "$srcdir"
 #   /in-container.sh  the script of steps 4-8, read-only
 #   /w                OUTDIR, where the results go
 # It runs as root (it installs packages); OWNER gives the results back to you at the end.
-# --network host: the container downloads the compilers; the host network also works behind a VPN.
+# --network host: the container downloads the compilers; the host network also works behind a VPN and where
+# Docker's bridge network does not (WSL without IPv4 forwarding). The container's own DNS is not relied on: on the
+# GitHub runners the /etc/resolv.conf that Docker copies from the host was unusable ("Could not resolve
+# 'archive.debian.org'"). So the name of the archive is looked up here, by the host, and given to the container.
+archive=archive.debian.org
+ip=$(curl -4 -fsS -o /dev/null --max-time 30 -w '%{remote_ip}' "http://$archive/debian/dists/squeeze/Release.gpg" || true)
 set -- docker run --rm --platform linux/386 --network host
+case $ip in
+    ''|*[!0-9.]*) echo "could not look up $archive here; the container will try itself" ;;
+    *) set -- "$@" --add-host "$archive:$ip" ;;
+esac
 set -- "$@" \
     -v "$(host_path "$srcdir"):/src:ro" \
     -v "$(host_path "$here")/cmu_defconfig:/cmu_defconfig:ro" \
