@@ -1,7 +1,7 @@
 name: Validate tweaks
 on:
   push:
-    branches: [development]
+    branches: [development, ci/i386-probe]
   pull_request:
     branches: [development]
   workflow_dispatch:
