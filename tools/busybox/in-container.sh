@@ -20,10 +20,15 @@ say "4/8 Install the compilers"
 # squeeze's apt fails on IPv6 addresses: prefer IPv4.
 echo 'precedence ::ffff:0:0/96 100' >/etc/gai.conf
 # Their output goes to /w/apt.log (kept as the CI artifact of a failed build); on a failure its end is shown here.
-if ! { apt-get update -qq &&
+# apt-get update exits with 0 even when it could not download an index, so a failed download is looked for in
+# its output: it would otherwise only show as "Unable to locate package" in the install.
+if ! { apt-get update -qq && ! grep -q 'Failed to fetch' /w/apt.log &&
         apt-get install -y -qq --force-yes build-essential bzip2; } >/w/apt.log 2>&1; then  # --force-yes: the archive keys expired
     echo "installing the compilers failed; the end of apt.log:" >&2
     tail -n 30 /w/apt.log >&2
+    # What the container's resolver had to work with (printed only on a failure).
+    echo "--- /etc/resolv.conf:" >&2; cat /etc/resolv.conf >&2 || true
+    getent hosts archive.debian.org >&2 || echo "getent hosts archive.debian.org: exit $?" >&2
     exit 1
 fi
 gcc --version | head -n 1
