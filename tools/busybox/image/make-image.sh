@@ -10,8 +10,8 @@
 #
 # Needs Docker. Python is copied from the official image python:3.12-alpine, pinned by digest: the interpreter
 # and its standard library (/usr/local) and the shared libraries it loads (*.so* of /lib and /usr/lib), but no
-# program of Alpine. The image is made for the processor of this machine; on an x86 machine the ARM BusyBox in
-# it needs qemu-arm, as for the other scripts (see ../README.md).
+# program of Alpine. The image is made for the processor of this machine; the BusyBox in it is a 32-bit x86
+# program, which an x86 machine runs natively (see ../README.md).
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)    # tools/busybox/image
@@ -35,7 +35,7 @@ root=$tmp/root
 
 say "1/4 BusyBox and its links, users and groups, as on the CMU"
 mkdir -p "$root/bin" "$root/sbin" "$root/usr/bin" "$root/usr/sbin" "$root/lib" "$root/usr/lib" \
-    "$root/tmp" "$root/etc" "$root/proc" "$root/dev" "$root/sys" "$root/usr/libexec/qemu-binfmt"
+    "$root/tmp" "$root/etc" "$root/proc" "$root/dev" "$root/sys"
 chmod 1777 "$root/tmp"                    # like a real /tmp: writable by everyone (Docker keeps this mode)
 cp "$bb" "$root/bin/busybox"
 chmod 755 "$root/bin/busybox"

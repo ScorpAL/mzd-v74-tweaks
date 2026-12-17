@@ -1,8 +1,9 @@
 #!/bin/sh
 # build.sh [OUTDIR]
 # Builds the CMU-like BusyBox: the official BusyBox 1.19.2 source with the decisions of cmu_defconfig,
-# for ARM, statically linked, with gcc 4.4.5 and eglibc 2.11.3 (Debian squeeze armel), compilers of the
-# period of the CMU firmware. No file of the car is used.
+# for 32-bit x86 (i386), statically linked, with gcc 4.4.5 and eglibc 2.11.3 (Debian squeeze), compilers of the
+# period of the CMU firmware. The CMU is 32-bit ARM; this program runs natively on x86 machines instead, so
+# the tests need no emulator. No file of the car is used.
 #
 # Result, in OUTDIR (default .cache/cmu-busybox/):
 #   busybox         the program
@@ -10,11 +11,9 @@
 #   apt.log         what the installation of the compilers printed
 #   make.log        what the compiler printed
 #
-# Needs Docker. On an ARM machine whose processor runs 32-bit ARM programs (as GitHub's ubuntu-24.04-arm
-# runners) nothing else is needed. On an x86 machine qemu-arm must be registered for ARM programs (binfmt):
-# on Debian or Ubuntu the package qemu-user-static. If that registration cannot start ARM programs inside
-# containers (no "F" flag), give a static qemu-arm:
-#   QEMU_STATIC=/path/to/qemu-arm-static sh tools/busybox/build.sh
+# Needs Docker on an x86 machine (Linux, WSL2, Windows or an Intel Mac), which runs 32-bit x86 containers
+# itself. An ARM machine (Apple silicon) has no native way to run 32-bit x86: Docker would emulate every
+# process (not tried; expected to be very slow).
 #
 # Steps 1-3 run here, steps 4-8 in the container (in-container.sh); README.md explains each step.
 # Every step stops the build with an error if it fails.
@@ -27,7 +26,7 @@ mkdir -p "$out"
 out=$(cd "$out" && pwd)
 
 # Debian squeeze, pinned by digest (an image tag can be moved; a digest cannot). The digest is the
-# multi-platform index; --platform linux/arm/v5 picks its armel image.
+# multi-platform index; --platform linux/386 picks its i386 image.
 image=debian/eol:squeeze@sha256:80ed3d6f933f102b35efaa1a9a7513e5ed9937c5a93c289dd6e2e1db51d6f331
 
 say() { printf '\n== %s\n' "$*"; }                     # a step header in the output
@@ -91,10 +90,7 @@ echo "$srcdir"
 #   /w                OUTDIR, where the results go
 # It runs as root (it installs packages); OWNER gives the results back to you at the end.
 # --network host: the container downloads the compilers; the host network also works behind a VPN.
-set -- docker run --rm --platform linux/arm/v5 --network host
-if [ -n "${QEMU_STATIC:-}" ]; then
-    set -- "$@" -v "$QEMU_STATIC:/usr/libexec/qemu-binfmt/arm-binfmt-P:ro"
-fi
+set -- docker run --rm --platform linux/386 --network host
 set -- "$@" \
     -v "$(host_path "$srcdir"):/src:ro" \
     -v "$(host_path "$here")/cmu_defconfig:/cmu_defconfig:ro" \

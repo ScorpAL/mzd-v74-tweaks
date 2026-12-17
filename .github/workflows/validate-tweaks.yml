@@ -124,13 +124,15 @@ jobs:
           lua5.1 tests/tweaks/drivedash/preferences.lua
           lua5.1 tests/tweaks/drivedash/service.lua
   busybox:
-    # Prepares the CMU-like BusyBox 1.19.2 (ARM, static; tools/busybox/README.md) for the tweak tests:
+    # Prepares the CMU-like BusyBox 1.19.2 (32-bit x86, static; tools/busybox/README.md) for the tweak tests:
     # tools/busybox/prepare.sh builds it and runs all checks of the BusyBox itself, but only when the files of
     # the build or of its checks changed (it keeps a fingerprint of them next to the program). The cache holds
     # only a BusyBox that passed those checks (actions/cache saves only when the job succeeds), so the jobs that
-    # use it do not check it again. tools/test-in-container.sh runs the same script locally. It runs on an ARM
-    # runner, whose processor runs the 32-bit ARM build tools and BusyBox directly, without emulation.
-    runs-on: ubuntu-24.04-arm
+    # use it do not check it again. tools/test-in-container.sh runs the same script locally. It runs on the
+    # standard x86 runner, which runs the 32-bit x86 build tools and BusyBox directly, without emulation (the
+    # CMU is 32-bit ARM, but GitHub's ARM runners no longer all start 32-bit ARM programs; the README of
+    # tools/busybox says what that changes).
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -150,7 +152,9 @@ jobs:
           path: |
             .cache/cmu-busybox/busybox
             .cache/cmu-busybox/checked
-          key: cmu-busybox-${{ steps.fingerprint.outputs.value }}
+          # The program is 32-bit x86 (EM_386): the architecture of the runner is in the key, so a change of
+          # runs-on can never take a BusyBox of another architecture from an old entry as checked.
+          key: cmu-busybox-i386-${{ runner.arch }}-${{ steps.fingerprint.outputs.value }}
       - name: Build and check the CMU-like BusyBox (only if not already checked)
         run: sh tools/busybox/prepare.sh
       - name: Keep the logs of a failed build or check
@@ -174,10 +178,10 @@ jobs:
     # The real worker entrypoints in a read-only, networkless container that holds only the CMU-like
     # BusyBox (its sh and its applets, linked as on the CMU) and a Python for the test driver
     # (tools/busybox/image/), run as a tweak runs on the CMU (tools/busybox/image/run.sh). It uses the BusyBox
-    # prepared and checked by the job busybox and does not check it again. It runs on an ARM runner, whose
-    # processor runs the 32-bit ARM BusyBox directly, without emulation.
+    # prepared and checked by the job busybox and does not check it again. It runs on the standard x86 runner,
+    # which runs the 32-bit x86 BusyBox directly, without emulation.
     needs: busybox
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4

@@ -7,8 +7,9 @@ def bp(p):
  s=Path(p).resolve().as_posix();return '/'+s[0].lower()+s[2:] if len(s)>1 and s[1]==':' else s
 def write(p,s):
  p.parent.mkdir(parents=True,exist_ok=True);p.write_text(s,encoding='utf-8',newline='\n');p.chmod(0o755)
-# Upper limit for one installer action. The CMU-like BusyBox is a 32-bit ARM program: on an x86 PC or a Mac it runs
-# through qemu, where an action can take several times longer than on the ARM CI runner.
+# Upper limit for one installer action. With the CMU-like BusyBox every command of the action is a new process of
+# that BusyBox, so an action takes much longer than with the GNU tools; a slow or emulated machine (an ARM Mac
+# runs the 32-bit x86 BusyBox through an emulator) needs the generous limit.
 ACTION_TIMEOUT=600 if os.environ.get('CMU_TEST_BUSYBOX') else 180 if os.name=='nt' else 60
 # Resolve real commands before installing failure-injection wrappers. Alpine keeps
 # these applets outside /usr/bin; the BusyBox job must use its supplied binary.

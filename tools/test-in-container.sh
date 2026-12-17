@@ -11,8 +11,7 @@
 # CMU_TEST_ONLY=<tweak-id> limits the worker suite to one tweak.
 # The worker suite and "busybox" use the same scripts as the CI jobs busybox and workers
 # (tools/busybox/README.md): the BusyBox is built and checked once, then reused while its files do not change.
-# On an x86 machine or an Apple Silicon Mac the ARM BusyBox runs through qemu (Docker Desktop has it); give
-# QEMU_STATIC=/path/to/qemu-arm-static if Docker cannot start ARM programs in containers.
+# The BusyBox is a 32-bit x86 program, which an x86 machine runs natively (no emulator); not tried on Apple silicon.
 set -eu
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)

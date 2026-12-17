@@ -7,18 +7,16 @@
 #   2/4 Help texts      "busybox APPLET --help" of every applet must equal help.txt: the help lists the options
 #                       compiled into an applet, so a missing or extra option shows here
 #   3/4 CMU vs PC       every case of cmu-vs-pc.cases must give the CMU's exit code and output
-#   4/4 ELF attributes  an ARM program must have the processor and ABI attributes of elf-attributes.txt
+#   4/4 ELF header      the program must be a static 32-bit x86 (i386) executable, as elf-attributes.txt says
 # Every check runs, also after one failed. The last line is "CHECK failed=N".
 # Exit code: 0 everything passed, 1 a check failed, 2 wrong use.
 #
 # --print-help prints the help texts of BUSYBOX in the format of help.txt and checks nothing. help.txt was made
-# this way from the CMU's own BusyBox, so the file and the check use the same code.
+# this way from the CMU's own BusyBox (under qemu-arm, with an earlier version of this script that could run an
+# ARM program; see the git history), so the file and the check use the same code.
 #
-# The program is started directly. On an ARM machine that runs 32-bit ARM programs (as GitHub's ubuntu-24.04-arm
-# runners) that just works; on an x86 machine qemu-arm must be registered for ARM programs (binfmt; on Debian or
-# Ubuntu the package qemu-user-static). For qemu, QEMU_CPU is set to
-# the CMU's processor (cortex-a9) unless it is set already. A dynamic build also needs its libraries:
-#   QEMU_LD_PREFIX=FOLDER sh check.sh BUSYBOX
+# The program is started directly: an x86 Linux machine (also WSL2 and the GitHub runners) runs a 32-bit x86
+# program itself.
 set -u                 # no "set -e": a failed check must not stop the checks after it
 # Sort and compare in byte order, as the reference files are written, whatever the language of this machine.
 LC_ALL=C
@@ -36,13 +34,6 @@ if [ -z "$bb" ] || [ ! -f "$bb" ]; then
     exit 2
 fi
 bb=$(cd "$(dirname "$bb")" && pwd)/$(basename "$bb")
-
-QEMU_CPU=${QEMU_CPU:-cortex-a9}
-export QEMU_CPU
-if [ -n "${QEMU_LD_PREFIX:-}" ]; then
-    QEMU_LD_PREFIX=$(cd "$QEMU_LD_PREFIX" && pwd)
-    export QEMU_LD_PREFIX
-fi
 
 say() { printf '\n== %s\n' "$*"; }                # a check header in the output
 ok() { echo "ok    $*"; }
@@ -76,13 +67,9 @@ done <"$tmp/applets"
 sort "$tmp/applets" | grep -vx busybox >"$tmp/applets.sorted"
 
 # isolated COMMAND...: runs COMMAND with an empty environment except PATH (only the applets), HOME (the folder
-# $home), TERM and the qemu settings, with no input and at most case_timeout seconds.
+# $home) and TERM, with no input and at most case_timeout seconds.
 isolated() {
-    if [ -n "${QEMU_LD_PREFIX:-}" ]; then
-        set -- env -i PATH="$tmp/bin" HOME="$home" TERM=dumb QEMU_CPU="$QEMU_CPU" QEMU_LD_PREFIX="$QEMU_LD_PREFIX" "$@"
-    else
-        set -- env -i PATH="$tmp/bin" HOME="$home" TERM=dumb QEMU_CPU="$QEMU_CPU" "$@"
-    fi
+    set -- env -i PATH="$tmp/bin" HOME="$home" TERM=dumb "$@"
     if command -v timeout >/dev/null 2>&1; then set -- timeout "$case_timeout" "$@"; fi
     "$@" </dev/null
 }
@@ -236,23 +223,21 @@ else
 fi
 
 # ---------------------------------------------------------------------------------------------------------
-say "4/4 ELF attributes"
-# The attributes that describe the processor, its floating point unit and the calling convention, and the ELF
-# header flags. Tag_ABI_align_preserved is left out: the CMU's newer compiler writes it, gcc 4.4.5 does not.
-tags='Tag_(CPU_name|CPU_arch|CPU_arch_profile|ARM_ISA_use|THUMB_ISA_use|FP_arch|Advanced_SIMD_arch|ABI_)'
+say "4/4 ELF header"
+# The program must be a 32-bit x86 executable linked statically (no program interpreter), like the one the
+# tests were checked with. This is the only check of the processor: the CMU's own 32-bit ARM attributes
+# (armv7-a, VFPv3, NEON) no longer apply, because this build runs on x86 (README.md, "What is different").
 if ! command -v readelf >/dev/null 2>&1; then
     echo "skip  readelf is missing (package binutils)"
-elif ! readelf -h "$bb" | grep -q 'Machine:.*ARM'; then
-    echo "skip  not an ARM program"
 else
-    {
-        readelf -A "$bb" | grep -E "$tags" | grep -v Tag_ABI_align_preserved
-        readelf -h "$bb" | grep 'Flags:'
-    } | sed 's/^ *//' >"$tmp/attributes"
+    readelf -h "$bb" | grep -E '^ *(Class|Machine|Type):' | sed 's/^ *//' >"$tmp/attributes"
+    if readelf -l "$bb" | grep -q 'INTERP'; then
+        echo 'Interpreter: dynamic' >>"$tmp/attributes"
+    fi
     if cmp -s "$here/elf-attributes.txt" "$tmp/attributes"; then
-        ok "the same as the CMU binary's"
+        ok "ELF32, Intel 80386, static"
     else
-        fail "the attributes differ from elf-attributes.txt (< CMU, > this program):"
+        fail "the ELF header differs from elf-attributes.txt (< expected, > this program):"
         diff "$here/elf-attributes.txt" "$tmp/attributes" | grep '^[<>]'
     fi
 fi

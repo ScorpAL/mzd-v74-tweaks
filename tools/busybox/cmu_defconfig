@@ -1,10 +1,13 @@
-# BusyBox 1.19.2 configuration of the CMU-like build (ARM, static): only the decisions, 174 lines.
+# BusyBox 1.19.2 configuration of the CMU-like build (32-bit x86, static): only the decisions, 174 lines.
 # Each line records one decision for BusyBox's configurator; every question not decided here takes
 # BusyBox's default. tools/busybox/build.sh turns this defconfig (the decisions) into the complete .config with
 #   make defconfig KBUILD_DEFCONFIG=<this file> KCONFIG_NOTIMESTAMP=1
 # and stops if any decision is missing from the result (BusyBox drops a decision silently when the option
-# does not exist or its dependencies are not met). The compiler flags follow the CMU binary's ELF attributes
-# (ARMv7-A, VFPv3, NEON, soft-float calling convention, ARM code).
+# does not exist or its dependencies are not met). The only decision that depends on the processor is the
+# compiler flags: the program is built for 32-bit x86 (i386) so that it runs natively on the PCs and CI runners
+# that test the tweaks; the CMU itself is 32-bit ARM (README.md says what that changes). The flags make the
+# floating point of BusyBox's own code (awk) use SSE2, so its doubles are rounded to 64 bits as on the CMU's VFP
+# unit (x87 keeps 80). The static C library (libm) is x87 code on i386 whatever these flags say.
 # CONFIG_ACPID is not set
 # CONFIG_BEEP is not set
 # CONFIG_BOOTCHARTD is not set
@@ -18,7 +21,7 @@
 # CONFIG_ENVUIDGID is not set
 # CONFIG_ETHER_WAKE is not set
 # CONFIG_EXPR_MATH_SUPPORT_64 is not set
-CONFIG_EXTRA_CFLAGS="-march=armv7-a -mfpu=neon -mfloat-abi=softfp"
+CONFIG_EXTRA_CFLAGS="-msse2 -mfpmath=sse"
 # CONFIG_FAKEIDENTD is not set
 # CONFIG_FEATURE_ACPID_COMPAT is not set
 CONFIG_FEATURE_BEEP_FREQ=0

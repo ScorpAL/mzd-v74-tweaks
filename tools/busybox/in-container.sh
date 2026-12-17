@@ -1,6 +1,6 @@
 #!/bin/sh
 # in-container.sh
-# Steps 4-8 of build.sh, inside the Debian squeeze armel container. build.sh starts it; do not run it
+# Steps 4-8 of build.sh, inside the Debian squeeze i386 container. build.sh starts it; do not run it
 # yourself. What the container sees:
 #   /src            the BusyBox source, read-only
 #   /cmu_defconfig  the decisions, read-only
@@ -31,10 +31,11 @@ ldd --version | head -n 1
 
 say "5/8 Generate the configuration"
 # BusyBox's own configurator reads the decisions and writes the complete .config (defaults for the rest).
-# O=/tmp/out: build outside the read-only source.
+# O=/tmp/out: build outside the read-only source. ARCH=i386: in an i386 container uname -m still says x86_64
+# (the kernel is 64-bit), and BusyBox would then take the x86_64 flags for a 32-bit compiler.
 mkdir /tmp/out
 cd /src
-make -s O=/tmp/out defconfig KBUILD_DEFCONFIG=/cmu_defconfig KCONFIG_NOTIMESTAMP=1 </dev/null >/dev/null
+make -s ARCH=i386 O=/tmp/out defconfig KBUILD_DEFCONFIG=/cmu_defconfig KCONFIG_NOTIMESTAMP=1 </dev/null >/dev/null
 cp /tmp/out/.config /w/busybox.config         # kept also when a later step fails
 echo "/w/busybox.config"
 
@@ -56,7 +57,7 @@ say "7/8 Compile"
 # BusyBox takes the banner date from the macro BB_BT. Set it for the three files that print it
 # (libbb/messages.c, editors/vi.c, e2fsprogs/fsck.c) with kbuild's per-file flags; the source is not changed.
 bt="-UBB_BT -DBB_BT=\"\\\"$banner_date\\\"\""
-if ! make -s O=/tmp/out -j"$(nproc)" \
+if ! make -s ARCH=i386 O=/tmp/out -j"$(nproc)" \
         CFLAGS_messages.o="$bt" CFLAGS_vi.o="$bt" CFLAGS_fsck.o="$bt" >/w/make.log 2>&1; then
     echo "the compiler failed; the end of make.log:" >&2
     tail -n 30 /w/make.log >&2

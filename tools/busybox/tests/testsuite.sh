@@ -3,9 +3,10 @@
 # testsuite.sh --print-fails BUSYBOX
 # Runs the official BusyBox 1.19.2 testsuite (509 tests) in a closed Docker environment that mimics the box used for
 # the CMU reference: only BusyBox exists (/bin/sh and every command are BusyBox applets), no network, an
-# ordinary user, an empty /tmp in memory, minimal environment, qemu settings QEMU_CPU=cortex-a9 and
-# QEMU_UNAME=3.0.35. This isolates the testsuite from the runner's dash and GNU tools, so results do not
-# drift with Ubuntu updates. The CMU's own BusyBox gives 474 PASS, 35 FAIL; our build gives the same list.
+# ordinary user, an empty /tmp in memory, minimal environment. This isolates the testsuite from the runner's
+# dash and GNU tools, so results do not drift with Ubuntu updates. The CMU's own BusyBox (32-bit ARM, run under
+# qemu-arm with QEMU_UNAME=3.0.35) gives 474 PASS, 35 FAIL; our build, an i386 program run natively, gives the
+# same list.
 #
 # Two modes:
 #   sh testsuite.sh BUSYBOX                 compare the failing tests with testsuite-fails.txt
@@ -16,23 +17,20 @@
 #   BUILD_DIR    the output folder of build.sh (default .cache/cmu-busybox under the repository root); the
 #                script takes from it the source (the single folder in BUILD_DIR/src/) and BUILD_DIR/busybox.config
 #   LIBS         folder whose files are copied into /lib of the closed root (for a dynamically linked program);
-#                must contain ld-linux.so.3, libc.so.6, libm.so.6 or their real files with links
-#   QEMU_STATIC  path of a static qemu-arm, mounted at /usr/libexec/qemu-binfmt/arm-binfmt-P in the container,
-#                for x86 machines whose binfmt entry has no F flag. Not needed on an ARM machine that runs
-#                32-bit ARM programs directly (as GitHub's ubuntu-24.04-arm runners).
+#                must contain the loader (ld-linux.so.2), libc.so.6, libm.so.6 or their real files with links
 #
 # How it works:
 #   1. Make a minimal root folder in a scratch dir: bin/busybox (the program) and one symlink per applet in bin/,
-#      empty dirs tmp, work, proc, dev, sys, usr/bin, sbin, usr/sbin, etc (empty), lib (+ LIBS files if given),
-#      usr/libexec/qemu-binfmt (mount point). Nothing else.
+#      empty dirs tmp, work, proc, dev, sys, usr/bin, sbin, usr/sbin, etc (empty), lib (+ LIBS files if given).
+#      Nothing else.
 #   2. Turn it into a temporary Docker image with "docker import" (tar of the root piped in), named after this
 #      run (two runs at the same time do not collide); removed at the end. The applet list for the links comes
-#      from the program run inside that image, so this machine never runs an ARM program itself (macOS cannot).
+#      from the program run inside that image, so this machine never runs the program itself (macOS cannot).
 #   3. Copy the source's testsuite/ into a writable scratch folder, plus bin/ with the program as busybox and
 #      busybox.config as .config.
 #   4. docker run with a read-only root, no network, an ordinary user, no capabilities, an empty /tmp in memory,
-#      a minimal environment (PATH, TERM, HOME, QEMU_CPU, QEMU_UNAME), the writable folder at /work, optional
-#      QEMU_STATIC mount: /bin/sh -c 'cd /work/testsuite && bindir=/work/bin ./runtest'. Time limit 20 minutes.
+#      a minimal environment (PATH, TERM, HOME), the writable folder at /work:
+#      /bin/sh -c 'cd /work/testsuite && bindir=/work/bin ./runtest'. Time limit 20 minutes.
 #   5. Extract the FAIL names (lines "FAIL: NAME" -> the whole NAME), sorted. --print-fails prints them. Normal mode
 #      compares with testsuite-fails.txt next to this script; prints step headers like check.sh (== ...),
 #      "ok    474 PASS, 35 FAIL, the same failing tests as the CMU's BusyBox" or "FAIL  ..." listing tests that
@@ -112,8 +110,7 @@ if [ -n "${LIBS:-}" ]; then
 fi
 root=$tmp/root
 mkdir -p "$root/bin" "$root/tmp" "$root/work" "$root/proc" "$root/dev" "$root/sys" \
-    "$root/usr/bin" "$root/sbin" "$root/usr/sbin" "$root/etc" "$root/lib" \
-    "$root/usr/libexec/qemu-binfmt"
+    "$root/usr/bin" "$root/sbin" "$root/usr/sbin" "$root/etc" "$root/lib"
 cp "$bb" "$root/bin/busybox"
 chmod 755 "$root/bin/busybox"
 if [ -n "${LIBS:-}" ]; then
@@ -125,14 +122,11 @@ if [ -n "${LIBS:-}" ]; then
 fi
 
 say "2/5 Turn it into a Docker image"
-# The applet list comes from the program itself, run inside the image (so this machine never has to run an ARM
-# program itself, which macOS cannot). Then the links are added and the image is made again.
-make_image() { tar -C "$root" -c . | docker import --platform linux/arm - "$image" >/dev/null || exit 1; image_made=1; }
+# The applet list comes from the program itself, run inside the image (so this machine never has to run the
+# program itself, which macOS and Windows cannot). Then the links are added and the image is made again.
+make_image() { tar -C "$root" -c . | docker import --platform linux/386 - "$image" >/dev/null || exit 1; image_made=1; }
 make_image
-set -- docker run --rm --network none -e QEMU_CPU=cortex-a9
-if [ -n "${QEMU_STATIC:-}" ]; then
-    set -- "$@" -v "$QEMU_STATIC:/usr/libexec/qemu-binfmt/arm-binfmt-P:ro"
-fi
+set -- docker run --rm --network none
 if ! "$@" "$image" /bin/busybox --list >"$tmp/applets" 2>"$tmp/error"; then
     echo "testsuite.sh: the program does not run: $(head -c 160 "$tmp/error" | tr '\n' ' ')" >&2
     exit 1
@@ -159,17 +153,13 @@ say "4/5 Run the testsuite in the closed environment"
 # docker run: --rm (remove after the run), --read-only (the root cannot be changed), --network none,
 # --user UID:GID (not root), --cap-drop ALL and no-new-privileges (no special rights),
 # --tmpfs /tmp:...,mode=1777 (an empty /tmp in memory, writable by everyone like a real /tmp),
-# a minimal environment, the writable folder at /work, optional QEMU_STATIC mount.
+# a minimal environment, the writable folder at /work.
 # The log is kept next to the build results, so it can be read after a failed check.
 log=$build_dir/testsuite.log
 set -- docker run --rm --read-only --network none --user "$(id -u):$(id -g)" \
     --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:rw,exec,size=256m,mode=1777 \
     -e PATH=/bin:/usr/bin:/sbin:/usr/sbin -e TERM=linux -e HOME=/ \
-    -e QEMU_CPU=cortex-a9 -e QEMU_UNAME=3.0.35 \
     -v "$(host_path "$work"):/work"
-if [ -n "${QEMU_STATIC:-}" ]; then
-    set -- "$@" -v "$QEMU_STATIC:/usr/libexec/qemu-binfmt/arm-binfmt-P:ro"
-fi
 set -- "$@" "$image" /bin/sh -c 'cd /work/testsuite && bindir=/work/bin ./runtest'
 # At most 20 minutes (a normal run takes about 2), well inside the 30 minutes of the CI job. runtest ends with an
 # exit code other than 0 whenever a test fails, and 35 tests fail on the CMU too, so its exit code says nothing

@@ -13,9 +13,8 @@
 # --fingerprint only prints the fingerprint (needs no Docker): the CI job busybox makes its cache key from it, so
 # the list of files below is the only one.
 #
-# Needs Docker. The checks run the ARM BusyBox: directly when this machine can (an ARM machine, or an x86 Linux
-# machine with qemu-user-static), otherwise inside a container (Docker Desktop on macOS and Windows runs ARM
-# programs in its Linux machine). QEMU_STATIC=/path/to/qemu-arm-static is passed on as for build.sh.
+# Needs Docker. The checks run the i386 BusyBox: directly when this machine can (x86 Linux, WSL2), otherwise
+# inside a container (Docker Desktop on macOS and Windows runs it in its Linux machine).
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)    # tools/busybox
@@ -49,7 +48,12 @@ out=${1:-$repo/.cache/cmu-busybox}
 mkdir -p "$out"
 out=$(cd "$out" && pwd)
 
-if [ -f "$out/busybox" ] && [ "$(cat "$out/checked" 2>/dev/null || true)" = "$fp" ]; then
+# is_i386 FILE: the ELF header says "Intel 80386" (machine 3 at offset 18, little-endian). Read, not run, so it
+# also works where this machine cannot start the program (macOS, Windows). A BusyBox of another architecture
+# (an old ARM one in a cache or in .cache/) is never taken as checked, whatever its fingerprint says.
+is_i386() { [ "$(od -An -tx1 -j18 -N2 "$1" 2>/dev/null | tr -d ' \n')" = 0300 ]; }
+
+if [ -f "$out/busybox" ] && is_i386 "$out/busybox" && [ "$(cat "$out/checked" 2>/dev/null || true)" = "$fp" ]; then
     echo "The BusyBox in $out was already built and checked with these files; nothing to do."
     exit 0
 fi
@@ -62,13 +66,11 @@ say "Check it against the CMU's BusyBox (tests/check.sh)"
 if "$out/busybox" true 2>/dev/null; then
     sh "$here/tests/check.sh" "$out/busybox"
 else
-    # This machine cannot start the ARM program itself: run the check in a small Debian container, where Docker
-    # runs it. Its GNU tools stand in for the host's; it has no readelf, so the ELF attributes are skipped there.
-    echo "this machine cannot run ARM programs directly; checking in a container"
-    set -- docker run --rm --network none -v "$(host_path "$repo"):/repo:ro" -v "$(host_path "$out"):/out:ro"
-    if [ -n "${QEMU_STATIC:-}" ]; then
-        set -- "$@" -v "$QEMU_STATIC:/usr/libexec/qemu-binfmt/arm-binfmt-P:ro"
-    fi
+    # This machine cannot start the i386 program itself: run the check in a small Debian container, where Docker
+    # runs it. Its GNU tools stand in for the host's; it has no readelf, so the ELF header check is skipped there.
+    echo "this machine cannot run the program directly; checking in a container"
+    # --platform linux/386: this digest is the multi-platform index of debian:bookworm-slim (it has linux/386).
+    set -- docker run --rm --platform linux/386 --network none -v "$(host_path "$repo"):/repo:ro" -v "$(host_path "$out"):/out:ro"
     "$@" debian:bookworm-slim@sha256:99c0b25c46d0214d5a2091092e7908907dcaecd6a962cde0ac700acee222b6f3 \
         sh /repo/tools/busybox/tests/check.sh /out/busybox
 fi
