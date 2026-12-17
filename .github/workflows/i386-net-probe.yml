@@ -1,0 +1,55 @@
+name: i386 net probe
+
+# Throwaway diagnostic (probe branch only). Why does a 32-bit x86 squeeze container get
+# "socket (38: Function not implemented)" on the ubuntu-latest runner?
+on:
+  push:
+    branches: [ci/i386-probe]
+    paths: ['.github/workflows/i386-net-probe.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: The runner
+        run: |
+          cat /etc/os-release | head -2
+          uname -r
+          docker version --format 'docker {{.Server.Version}}'
+          docker info 2>/dev/null | grep -iE 'seccomp|runtime|Storage|Security' || true
+          grep -E 'IA32|COMPAT' /boot/config-$(uname -r) 2>/dev/null | head -8 || true
+          cat /proc/sys/abi/* 2>/dev/null | head -3 || true
+          cat /proc/cmdline | tr ' ' '\n' | grep -i ia32 || echo "no ia32 flag on the command line"
+      - name: Default seccomp, host network
+        continue-on-error: true
+        run: |
+          docker run --rm --platform linux/386 --network host \
+            debian/eol:squeeze@sha256:80ed3d6f933f102b35efaa1a9a7513e5ed9937c5a93c289dd6e2e1db51d6f331 \
+            sh -c 'cat /dev/null > /dev/tcp/151.101.130.132/80 2>&1 || true; apt-get update -qq 2>&1 | head -3; echo "rc=$?"'
+      - name: Default seccomp, bridge network
+        continue-on-error: true
+        run: |
+          docker run --rm --platform linux/386 \
+            debian/eol:squeeze@sha256:80ed3d6f933f102b35efaa1a9a7513e5ed9937c5a93c289dd6e2e1db51d6f331 \
+            sh -c 'apt-get update -qq 2>&1 | head -3; echo done'
+      - name: seccomp unconfined, host network
+        continue-on-error: true
+        run: |
+          docker run --rm --platform linux/386 --network host --security-opt seccomp=unconfined \
+            debian/eol:squeeze@sha256:80ed3d6f933f102b35efaa1a9a7513e5ed9937c5a93c289dd6e2e1db51d6f331 \
+            sh -c 'apt-get update -qq 2>&1 | head -3; echo done'
+      - name: seccomp unconfined, bridge network
+        continue-on-error: true
+        run: |
+          docker run --rm --platform linux/386 --security-opt seccomp=unconfined \
+            debian/eol:squeeze@sha256:80ed3d6f933f102b35efaa1a9a7513e5ed9937c5a93c289dd6e2e1db51d6f331 \
+            sh -c 'apt-get update -qq 2>&1 | head -3; echo done'
+      - name: An amd64 container for comparison
+        continue-on-error: true
+        run: |
+          docker run --rm --network host debian:bookworm-slim@sha256:99c0b25c46d0214d5a2091092e7908907dcaecd6a962cde0ac700acee222b6f3 \
+            sh -c 'echo amd64 container ok: $(uname -m)'
