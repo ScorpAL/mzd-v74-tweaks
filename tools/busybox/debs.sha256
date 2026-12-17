@@ -1,0 +1,39 @@
+# The Debian packages that "apt-get install build-essential bzip2" installs in the pinned image
+# debian/eol:squeeze@sha256:80ed3d6f... (platform linux/386), one line "SHA256  PATH" each, PATH under
+# http://archive.debian.org/. build.sh downloads them on the host, checks every sha256 and gives the container only
+# these files (dpkg -i). To change the list, install in that image again (apt-get install --print-uris) and compute
+# the sha256 of each downloaded file. Part of the fingerprint of prepare.sh.
+9ec41e7fa42eeb7512c91b96a9018eb0edad923646aede8a2bdf9cb74c220fd7  debian/pool/main/n/net-tools/net-tools_1.60-23_i386.deb
+9f71427cb97a336a46b279ccca289733e2a91128f80914fcab0dc5e1bf280e9f  debian/pool/main/i/ifupdown/ifupdown_0.6.10_i386.deb
+4ee4706cad2705a59a1b90dae1e92bb3f63d2556c0650392cd76622ed018225c  debian/pool/main/g/gdbm/libgdbm3_1.8.3-9_i386.deb
+620ef5f1b85792629e5050b9cfe76cb44a4f4b227a3d01c09103dc034bad65e9  debian/pool/main/m/manpages/manpages_3.27-1_all.deb
+4844bf4677b9eb3812d0ad7c6858972970236e1ecabeb8df77af25ddeec24a31  debian/pool/main/n/netbase/netbase_4.45_all.deb
+d202f32d195becdce325c85fab11be813e8ad20234991c8c125f529ad90e20ac  debian/pool/main/d/db4.7/libdb4.7_4.7.25-9_i386.deb
+6b566c74a16063d62c742f092ac17783d3ee4f044595138d97138c8d6b9a5d7b  debian/pool/main/p/patch/patch_2.6-2_i386.deb
+de4b3a6162401f65cbb5947dd69fabc4d6c1b1dac36cf7fcb667777c5a2dbc9a  debian/pool/main/p/perl/perl-modules_5.10.1-17squeeze6_all.deb
+07c425efa65b97b14791994ae395eb06e3317f643c7bcd93d31e6ae66664347b  debian/pool/main/p/perl/perl_5.10.1-17squeeze6_i386.deb
+1c8c7c9face89151befe781215d8a68de3b8c04644d1d187ef779b0d3e22cb43  debian/pool/main/b/binutils/binutils_2.20.1-16+deb6u2_i386.deb
+66ef206fd89047d4bb9ee61be80ae16d244514a6b859f8d78d8062e53bbfc95f  debian/pool/main/e/eglibc/libc-dev-bin_2.11.3-4+deb6u11_i386.deb
+90725c1168ee2e8cc33fa5ff1cc5c8f3fdf49df20c4b807386ae17a7b2890dd4  debian/pool/main/l/linux-2.6/linux-libc-dev_2.6.32-48squeeze20_i386.deb
+6ea6c6a9611c1b2b6e7516e6a88fccfebbc35895a9a62fd0db3feab7f33d3d85  debian/pool/main/e/eglibc/libc6-dev_2.11.3-4+deb6u11_i386.deb
+95dcbe2656c7dd324261f09b23e19a90409530221f0c4725a598be9553cdf062  debian/pool/main/g/gmp/libgmp3c2_4.3.2+dfsg-1_i386.deb
+59a94936817022f556bb68940594360ec0be466b24fadaa669c4c02afa39cadf  debian/pool/main/m/mpfr4/libmpfr4_3.0.0-2_i386.deb
+564fe447f12b8f5da03c294aa38f551b3aa7db26d095da7e4f474456a60df9ac  debian/pool/main/g/gcc-4.4/cpp-4.4_4.4.5-8_i386.deb
+144142b79c51e64d22662e1d4c8dcec23391722b17bb336db3e1bbe17a91c9c1  debian/pool/main/g/gcc-defaults/cpp_4.4.5-1_i386.deb
+009fa871018711888f5aa6eaff278309a94f1f807fcb9c392e263077faa747f9  debian/pool/main/g/gcc-4.4/libgomp1_4.4.5-8_i386.deb
+79743ad9f1a27a2779f840984718f878f51f3c2f9dfdf2170067a8cd7fd227a4  debian/pool/main/g/gcc-4.4/gcc-4.4_4.4.5-8_i386.deb
+85708f2aa1666b47136f19d1600f0d3244ca988e0801dc5c189645cae2f8e198  debian/pool/main/g/gcc-defaults/gcc_4.4.5-1_i386.deb
+c6915aa711d8a90e85f99a2fa6d460485ebc8b68597efa4da1cd489a77c0a60a  debian/pool/main/g/gcc-4.4/libstdc++6-4.4-dev_4.4.5-8_i386.deb
+4b8ebb97563a73eab58396a13ccbb94f7861dba8c3e960edfd7bd1ff8a5079f4  debian/pool/main/g/gcc-4.4/g++-4.4_4.4.5-8_i386.deb
+18d933972392d233127bdd766cfcaaaa2e35f57de47c7af678d599be9613d562  debian/pool/main/g/gcc-defaults/g++_4.4.5-1_i386.deb
+8130c30c3a7e7a13c700d7eac55ec4d2bcb237275e0ad996242814850e336218  debian/pool/main/m/make-dfsg/make_3.81-8_i386.deb
+6a7e0f3e8c1b3146e9ab30ccabffe847f26604cdf3c7b916256ba8f40135c2d3  debian/pool/main/libt/libtimedate-perl/libtimedate-perl_1.2000-1_all.deb
+6e91a3ea48bc452941e1ce2b34bfaf86f89c34e95edf5a3a0bc0f4a0e63eedae  debian/pool/main/d/dpkg/libdpkg-perl_1.15.12_all.deb
+753fca263d005c1e01bf43bb04348a81a7bc1a0dfb316e041be6b0a886c66403  debian/pool/main/b/bzip2/bzip2_1.0.5-6+squeeze1_i386.deb
+a66a3a5ee30a8878a9da5ee41eae3608f4b6b2b4a64bae29c1676f7cac927ad5  debian/pool/main/d/dpkg/dpkg-dev_1.15.12_all.deb
+4db3dd58465fa5778d3330efa9f41c6b57880495627f0448b1a641acada5bcd5  debian/pool/main/b/build-essential/build-essential_11.5_i386.deb
+ce55ed23e55e24bd7cad97496da50c9e6fa676927dd9ef2bf9aa2e0d76b3e012  debian/pool/main/f/fakeroot/fakeroot_1.14.4-1_i386.deb
+7e604d4b7671d69cea1bd1a1eb86e013e62b0205e9d9e177844f0c16ee45eb27  debian/pool/main/liba/libalgorithm-diff-perl/libalgorithm-diff-perl_1.19.02-2_all.deb
+9f8bd37fd007de1b7251851cd77bcd2691a87460ee5f91eca4bc8bcd43aa3b18  debian/pool/main/liba/libalgorithm-diff-xs-perl/libalgorithm-diff-xs-perl_0.04-1_i386.deb
+a1a13693ca7d60cbc14369f27067071514dd7e8bd93dc1696aa130eeee4c82a6  debian/pool/main/liba/libalgorithm-merge-perl/libalgorithm-merge-perl_0.08-2_all.deb
+da9eeaafa5c409b1621195d4d9fa66e4e16f8e04b461e0633e4ae2260ad57da4  debian/pool/main/m/manpages/manpages-dev_3.27-1_all.deb

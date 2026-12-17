@@ -33,7 +33,7 @@ sha256() { if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum 
 # The fingerprint: the name and the content of every file of the build and of the checks (the README is not one).
 # Change one, and the BusyBox is built and checked again, locally and in CI (its cache key is this fingerprint).
 fingerprint() {
-    (cd "$here" && find prepare.sh build.sh in-container.sh source.conf cmu_defconfig tests -type f | LC_ALL=C sort) |
+    (cd "$here" && find prepare.sh build.sh in-container.sh source.conf cmu_defconfig debs.sha256 tests -type f | LC_ALL=C sort) |
         while IFS= read -r f; do
             printf '%s %s\n' "$(sha256 <"$here/$f")" "$f"
         done | sha256

@@ -15,7 +15,7 @@
 # itself. An ARM machine (Apple silicon) has no native way to run 32-bit x86: Docker would emulate every
 # process (not tried; expected to be very slow).
 #
-# Steps 1-3 run here, steps 4-8 in the container (in-container.sh); README.md explains each step.
+# Steps 1-4 run here, steps 5-9 in the container (in-container.sh); README.md explains each step.
 # Every step stops the build with an error if it fails.
 set -eu
 
@@ -50,7 +50,7 @@ sum=$(setting sha256)
 # Never leave the result of an earlier run behind: after a failed build it would look like a new one.
 rm -f "$out/busybox" "$out/busybox.config" "$out/apt.log" "$out/make.log"
 
-say "1/8 Download the source"
+say "1/9 Download the source"
 tarball=$out/download/$(basename "$url")
 if [ -f "$tarball" ]; then
     echo "already downloaded: $tarball"
@@ -61,14 +61,14 @@ else
     mv "$tarball.part" "$tarball"
 fi
 
-say "2/8 Check the download"
+say "2/9 Check the download"
 if [ "$(sha256 "$tarball")" != "$sum" ]; then
     rm -f "$tarball"
     fail "the sha256 of $(basename "$tarball") is not the one in source.conf; the file was deleted"
 fi
 echo "sha256 OK"
 
-say "3/8 Unpack"
+say "3/9 Unpack"
 src=$out/src
 if [ -d "$src" ]; then chmod -R u+w "$src"; rm -rf "$src"; fi   # the earlier copy is read-only
 mkdir -p "$src"
@@ -83,27 +83,39 @@ done
 chmod -R a-w "$src"                            # read-only, so the build cannot change the source
 echo "$srcdir"
 
-# Steps 4-8 in the container. It sees:
+say "4/9 Download and check the compilers"
+# debs.sha256: one line "SHA256  PATH" per Debian package (PATH under http://archive.debian.org/), the ones
+# "apt-get install build-essential bzip2" takes in the squeeze i386 image. Only these files reach the container.
+debs=$out/download/debs
+rm -rf "$debs.new"; mkdir -p "$debs" "$debs.new"
+while read -r want path; do
+    case $want in '#'*|'') continue ;; esac
+    deb=$debs/$(basename "$path")
+    [ -f "$deb" ] || { curl -4 -fsSL -o "$deb.part" "http://archive.debian.org/$path"; mv "$deb.part" "$deb"; }
+    if [ "$(sha256 "$deb")" != "$want" ]; then
+        rm -f "$deb"
+        fail "the sha256 of $(basename "$deb") is not the one in debs.sha256; the file was deleted"
+    fi
+    ln "$deb" "$debs.new/" 2>/dev/null || cp "$deb" "$debs.new/"
+done <"$here/debs.sha256"
+rm -rf "$debs"; mv "$debs.new" "$debs"      # only the listed packages, nothing left from an earlier list
+echo "$(ls "$debs" | wc -l) packages, sha256 OK"
+
+# Steps 5-9 in the container. It sees:
 #   /src              the source, read-only
 #   /cmu_defconfig    the decisions, read-only
-#   /in-container.sh  the script of steps 4-8, read-only
+#   /in-container.sh  the script of steps 5-9, read-only
 #   /w                OUTDIR, where the results go
 # It runs as root (it installs packages); OWNER gives the results back to you at the end.
-# --network host: the container downloads the compilers; the host network also works behind a VPN and where
-# Docker's bridge network does not (WSL without IPv4 forwarding). The container's own DNS is not relied on: on the
-# GitHub runners the /etc/resolv.conf that Docker copies from the host was unusable ("Could not resolve
-# 'archive.debian.org'"). So the name of the archive is looked up here, by the host, and given to the container.
-archive=archive.debian.org
-ip=$(curl -4 -fsS -o /dev/null --max-time 30 -w '%{remote_ip}' "http://$archive/debian/dists/squeeze/Release.gpg" || true)
-set -- docker run --rm --platform linux/386 --network host
-case $ip in
-    ''|*[!0-9.]*) echo "could not look up $archive here; the container will try itself" ;;
-    *) set -- "$@" --add-host "$archive:$ip" ;;
-esac
+# --network none: the container downloads nothing. Its compilers are the Debian packages of debs.sha256, which
+# were downloaded and checked here (step 4): a 32-bit program of squeeze makes every network call through
+# socketcall(2), which the default seccomp profile of some Docker versions (29.4.2) refuses.
+set -- docker run --rm --platform linux/386 --network none
 set -- "$@" \
     -v "$(host_path "$srcdir"):/src:ro" \
     -v "$(host_path "$here")/cmu_defconfig:/cmu_defconfig:ro" \
     -v "$(host_path "$here")/in-container.sh:/in-container.sh:ro" \
+    -v "$(host_path "$debs"):/debs:ro" \
     -v "$(host_path "$out"):/w" \
     -e OWNER="$(id -u):$(id -g)" \
     "$image" sh /in-container.sh

@@ -49,7 +49,7 @@ The workflow [`validate-tweaks.yml`](../../.github/workflows/validate-tweaks.yml
 The cache holds only a BusyBox that passed its checks: GitHub saves the cache only when the job succeeded, so
 a BusyBox whose build or checks failed is never kept. Its key is the fingerprint that
 `prepare.sh --fingerprint` prints: a sha256 over the files of the build (`prepare.sh`, `build.sh`,
-`in-container.sh`, `source.conf`, `cmu_defconfig`) and of the checks (everything in `tests/`). When
+`in-container.sh`, `source.conf`, `cmu_defconfig`, `debs.sha256`) and of the checks (everything in `tests/`). When
 none of them changed, the job takes the BusyBox from the cache and skips the build and the checks. When one
 changed, it builds and checks again: a new or changed check always runs against the program before that
 program is used. A change of this README or of a tweak test changes nothing here.
@@ -76,8 +76,8 @@ The folder has three parts: what the program is built from (this folder), how a 
 tools/busybox/
   README.md
   prepare.sh             builds and checks the program once (build.sh, then tests/); CI and local runs
-  build.sh               builds the program (steps 1-3 here, then starts the container)
-  in-container.sh        steps 4-8 of the build, inside the container
+  build.sh               builds the program (steps 1-4 here, then starts the container)
+  in-container.sh        steps 5-9 of the build, inside the container
   source.conf            which official source
   cmu_defconfig          the configuration (the decisions)
   tests/
@@ -110,10 +110,11 @@ What the build uses:
 
 | File | Role |
 | --- | --- |
-| `build.sh` | the script you run: steps 1 to 3 on your machine, then it starts the container with `in-container.sh` |
-| `in-container.sh` | steps 4 to 8, inside the container: installs the compilers, generates and checks the `.config`, compiles, saves the results. Not meant to be run by hand |
+| `build.sh` | the script you run: steps 1 to 4 on your machine, then it starts the container with `in-container.sh` |
+| `in-container.sh` | steps 5 to 9, inside the container: installs the compilers, generates and checks the `.config`, compiles, saves the results. Not meant to be run by hand |
 | `source.conf` | where to download the source, and its sha256 (steps 1 and 2) |
-| `cmu_defconfig` | the decisions (steps 5 and 6) |
+| `cmu_defconfig` | the decisions (steps 6 and 7) |
+| `debs.sha256` | the Debian packages of the compilers, each with its sha256 (step 4) |
 
 What it makes, in the folder given as the first argument (by default `.cache/cmu-busybox/`, git-ignored):
 
@@ -127,37 +128,43 @@ What it makes, in the folder given as the first argument (by default `.cache/cmu
 | `src/` | the unpacked source (read-only), made again by every build |
 
 The first three are the result; `download/` and `src/` are working files. After a failed build only part of
-the result is there: if step 6 fails, only `busybox.config`, so you can see what the configurator made.
+the result is there: if step 7 fails, only `busybox.config`, so you can see what the configurator made.
 
 If any step fails, `build.sh` stops at that step with an error and an exit code other than 0; the steps
 after it do not run. A result of an earlier run is deleted first, so an old `busybox` never looks like the
-result of a failed build. The output shows each step as `== N/8 ...`.
+result of a failed build. The output shows each step as `== N/9 ...`.
 
 The container sees the source and `cmu_defconfig` read-only and writes only into the output folder; it runs as
 root (it installs packages) and gives the files back to you at the end.
 
-**Steps 1 to 3: `build.sh`, on your machine**
+**Steps 1 to 4: `build.sh`, on your machine**
 
 1. **Download the source.** Downloads the official BusyBox 1.19.2 source tarball. Its URL and sha256 are in
    `source.conf`. This happens only once; the tarball is kept in `.cache/cmu-busybox/download/`.
 2. **Check the download.** Compares the sha256 of the tarball with the one in `source.conf`. If they differ,
    the file is not the official one (or is damaged): it is deleted and the build stops.
 3. **Unpack.** Unpacks the source and makes it read-only, so the build cannot change it.
-**Steps 4 to 8: [`in-container.sh`](in-container.sh), inside the container**
+4. **Download and check the compilers.** Downloads the Debian packages of `debs.sha256` (gcc 4.4.5, eglibc 2.11.3
+   and their tools, of the period of the CMU firmware) from `archive.debian.org` and compares the sha256 of every
+   file with the list; a file that differs is deleted and the build stops. Only these files reach the container.
+   The host downloads them because the container has no network (see step 5).
 
-After step 3, `build.sh` starts a Debian squeeze i386 container (`debian/eol:squeeze`, platform `linux/386`,
-pinned by its digest so it cannot change unnoticed) and runs `in-container.sh` in it.
+**Steps 5 to 9: [`in-container.sh`](in-container.sh), inside the container**
 
-4. **Install the compilers.** Installs gcc 4.4.5 and eglibc 2.11.3, of the period of the CMU firmware. They
-   come from the Debian archive, so this step needs network (the container uses the host's network, and the name
-   `archive.debian.org` is looked up by the host and given to the container, because the container's own DNS
-   was unusable on the GitHub runners). What it prints goes to `apt.log`; if it fails, or `apt-get update` could
-   not download an index, the last 30 lines are shown, and the container's `resolv.conf` and a lookup of the
-   archive.
-5. **Generate the configuration.** BusyBox's own configurator reads `cmu_defconfig` and writes the complete
+After step 4, `build.sh` starts a Debian squeeze i386 container (`debian/eol:squeeze`, platform `linux/386`,
+pinned by its digest so it cannot change unnoticed) without network (`--network none`) and runs `in-container.sh` in
+it.
+
+5. **Install the compilers.** Installs the packages that step 4 checked, with `dpkg -i`. The container has no
+   network. That is deliberate: a 32-bit program of squeeze makes every network call through `socketcall(2)`, which
+   the default seccomp profile of some Docker versions (29.4, on the GitHub runners) refuses, so `apt` inside the
+   container could not even resolve a name. Downloading on the host and checking every file against a sha256 also
+   replaces `apt-get --force-yes` (the archive's keys have expired) by a check. What the installation prints goes
+   to `apt.log`; if it fails, the last 30 lines are shown.
+6. **Generate the configuration.** BusyBox's own configurator reads `cmu_defconfig` and writes the complete
    `.config` (`make defconfig KBUILD_DEFCONFIG=cmu_defconfig`): our decisions, and BusyBox's default for every
    other option.
-6. **Check the configuration. If it is wrong, the build stops here and nothing is compiled.** Every decision
+7. **Check the configuration. If it is wrong, the build stops here and nothing is compiled.** Every decision
    line of `cmu_defconfig` must appear, exactly, in the generated `.config`. This check is needed because the
    configurator does not stop when it cannot apply a decision; it goes on with the default:
    - *An option whose dependency is off* is set to the default, without any message. Example:
@@ -172,11 +179,11 @@ pinned by its digest so it cannot change unnoticed) and runs `in-container.sh` i
 
    This step only checks that BusyBox *applied* our decisions. Whether the decisions themselves are right
    (whether the result behaves like the CMU's BusyBox) is checked after the build by `tests/check.sh`.
-7. **Compile.** Builds BusyBox with `make`. The build date in the banner (`BusyBox v1.19.2 (DATE) multi-call
+8. **Compile.** Builds BusyBox with `make`. The build date in the banner (`BusyBox v1.19.2 (DATE) multi-call
    binary.`) is set to the CMU's, `2020-02-14 18:04:06 JST`, without changing the source. What the compiler
    prints goes to `make.log`; if it fails, the last 30 lines are shown.
-8. **Save the results.** Copies `busybox` into the output folder. (`busybox.config` was saved there in step 5
-   and `make.log` written there in step 7, so both are there also when a later step fails.)
+9. **Save the results.** Copies `busybox` into the output folder. (`busybox.config` was saved there in step 6
+   and `make.log` written there in step 8, so both are there also when a later step fails.)
 
 #### `source.conf`: which source
 
@@ -203,7 +210,7 @@ The complete `.config` (about 1000 lines) is not stored: like the program, it is
 
 `tests/check.sh` checks a built BusyBox against the CMU's BusyBox, without any file of the car. In CI the job
 `busybox` runs it after each new build (see [In CI](#in-ci-build-and-check-once-then-use)); locally run it after
-`build.sh`. It is the second of two levels: step 6 of the build checks that BusyBox *applied* the decisions of
+`build.sh`. It is the second of two levels: step 7 of the build checks that BusyBox *applied* the decisions of
 `cmu_defconfig`; `check.sh` checks that the result *behaves like the CMU's BusyBox*.
 
 | File | Role | Used by |
