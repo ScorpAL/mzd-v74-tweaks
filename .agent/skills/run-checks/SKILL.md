@@ -25,7 +25,7 @@ real entrypoints. Run every check inside the containers.
 
 The steps come from `.github/workflows/validate-tweaks.yml`; nothing to keep in
 sync. The first run builds the images and the CMU-like BusyBox (needs network,
-some minutes; longer under qemu); later runs reuse them. The containers have no
+about a minute); later runs reuse them. The containers have no
 network and mount the repository read-only.
 
 ## Rules

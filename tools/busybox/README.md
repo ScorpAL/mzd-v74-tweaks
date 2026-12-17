@@ -6,8 +6,10 @@ PC or of a CI runner. A tweak that uses a command or an option the CMU lacks (`g
 
 The CMU's BusyBox is a program from the car's firmware: it cannot be shared, and its configuration is not
 available. So we reconstructed it. Our BusyBox is built from the official 1.19.2 source, the version the
-CMU's is based on, with the applets and options found by comparing with the CMU binary, compilers of the
-same period and the CMU's processor flags. In our tests it behaves like the CMU's.
+CMU's is based on, with the applets and options found by comparing with the CMU binary, and compilers of the
+same period. In our tests it behaves like the CMU's. One thing differs on purpose: the CMU is 32-bit ARM, our
+test program is a 32-bit x86 program, so that it runs at full speed on PCs and CI runners without an emulator
+(see [What is different from the CMU](#what-is-different-from-the-cmu)).
 
 ## Use
 
@@ -23,24 +25,17 @@ BusyBox itself:
 
 ```sh
 sh tools/busybox/prepare.sh                                 # build and all checks, skipped if nothing changed
-sh tools/busybox/build.sh                                   # only the build: about 30 s on ARM, 3 to 8 minutes under emulation
+sh tools/busybox/build.sh                                   # only the build: about 30 s
 sh tools/busybox/tests/check.sh .cache/cmu-busybox/busybox  # only the check: must end with "CHECK failed=0"
 ```
 
-Needs Docker, and a way to run 32-bit ARM programs:
+Needs Docker on an x86 machine: Linux, WSL2, Windows or an Intel Mac. The program is 32-bit x86, which such a
+machine runs natively, in the container and outside it; no emulator is needed. On an ARM machine (Apple silicon)
+Docker would have to emulate every 32-bit x86 process, as `qemu-arm` had to for ARM (see below): not tried, and
+expected to be very slow.
 
-- on an ARM machine whose processor runs them directly (GitHub's `ubuntu-24.04-arm` runners, which CI uses),
-  nothing else;
-- with Docker Desktop (macOS, Windows), nothing else: it runs ARM programs in its Linux machine through qemu;
-- on an x86 Linux machine, `qemu-arm` registered for ARM programs (binfmt): on Debian or Ubuntu the package
-  `qemu-user-static`.
-
-Under emulation everything is several times slower. `tests/check.sh` runs the BusyBox on the machine itself; where
-that is not possible (macOS, Windows), `prepare.sh` runs it in a small Debian container and skips the ELF
-attributes there (no `readelf` in it).
-
-If the binfmt registration of your machine cannot start ARM programs inside containers (no `F` flag), give
-a static `qemu-arm`: `QEMU_STATIC=/path/to/qemu-arm-static sh tools/test-in-container.sh workers` (all scripts here take it).
+`tests/check.sh` runs the BusyBox on the machine itself; where that is not possible (macOS, Windows),
+`prepare.sh` runs it in a small Debian container and skips the ELF header check there (no `readelf` in it).
 
 ### In CI: build and check once, then use
 
@@ -63,11 +58,14 @@ Locally `prepare.sh` does the same without the cache: after all checks pass it w
 `.cache/cmu-busybox/checked`, and the next run skips the build and the checks when it still matches. The list of
 these files is kept only in `prepare.sh`. A failed build or check leaves no fingerprint.
 
-Where the jobs run: both jobs run on GitHub's ARM runner (`ubuntu-24.04-arm`). Its processor runs the 32-bit ARM
-compilers and BusyBox directly, without emulation, so CI needs no qemu. Measured against an x86 runner with qemu:
-the build takes 32 s instead of 5.5 min and gives the same program byte for byte, the testsuite 3 s instead of
-72 s with the same failing tests, and `test_workers.py` 103 s instead of 676 s. The tests also run on a real ARM
-processor instead of an emulator.
+Where the jobs run: both jobs run on GitHub's standard x86 runner (`ubuntu-latest`), which runs the 32-bit x86
+compilers and BusyBox directly. The BusyBox used to be 32-bit ARM and ran on GitHub's ARM runners
+(`ubuntu-24.04-arm`); GitHub is retiring native 32-bit ARM execution on its hosted runners (changelog of
+2026-11-12), and since December 2026 some of those runners cannot start a 32-bit ARM program at all (`Exec
+format error`). Emulating ARM is not an option: the tweak tests start tens of thousands of short processes, and
+under `qemu-arm` each one is translated again (`test_packages.py` 261 s instead of 15 s on a native ARM runner,
+`test_workers.py` more than 25 minutes instead of about 7, all measured on a PC with WSL2). The 32-bit x86 build
+runs `test_packages.py` in 18 s and `test_workers.py` in 433 s on the same PC.
 
 ## The files
 
@@ -147,8 +145,8 @@ root (it installs packages) and gives the files back to you at the end.
 3. **Unpack.** Unpacks the source and makes it read-only, so the build cannot change it.
 **Steps 4 to 8: [`in-container.sh`](in-container.sh), inside the container**
 
-After step 3, `build.sh` starts a Debian squeeze armel container (`debian/eol:squeeze`, platform
-`linux/arm/v5`, pinned by its digest so it cannot change unnoticed) and runs `in-container.sh` in it.
+After step 3, `build.sh` starts a Debian squeeze i386 container (`debian/eol:squeeze`, platform `linux/386`,
+pinned by its digest so it cannot change unnoticed) and runs `in-container.sh` in it.
 
 4. **Install the compilers.** Installs gcc 4.4.5 and eglibc 2.11.3, of the period of the CMU firmware. They
    come from the Debian archive, so this step needs network. What it prints goes to `apt.log`; if it fails, the
@@ -189,9 +187,11 @@ a new URL.
 The decisions for BusyBox's configuration questions, written as a file instead of typed into `make menuconfig`:
 174 lines, one decision each (an applet or option on or off, the compiler flags, static linking), found by
 comparing with the CMU binary. Every question not decided here takes BusyBox's default. This is the file
-that decides how close the result is to the CMU; change the configuration only here. The compiler flags are
-those of the CMU's processor: `-march=armv7-a -mfpu=neon -mfloat-abi=softfp` (ARMv7-A, VFPv3 and NEON, the
-soft-float calling convention of the CMU's libraries).
+that decides how close the result is to the CMU; change the configuration only here. The only decision that
+depends on the processor is the compiler flags: `-msse2 -mfpmath=sse`, so that the floating point of BusyBox's own
+code (`awk`) rounds to 64-bit doubles as the CMU's VFP unit does (the default x87 unit keeps 80 bits). The
+build also adds the flags of BusyBox's own `arch/i386` (`-march=i386`, a 4-byte stack boundary); the static C
+library (`libm`) is x87 code on i386 whatever these flags say.
 
 The complete `.config` (about 1000 lines) is not stored: like the program, it is a result of the build
 (`busybox.config` next to it).
@@ -209,7 +209,7 @@ The complete `.config` (about 1000 lines) is not stored: like the program, it is
 | `applets.txt` | the 274 applets the program must have | check 1/4 |
 | `help.txt` | the help text of every applet, as the CMU's BusyBox prints it | check 2/4 |
 | `cmu-vs-pc.cases` | commands that behave differently on the CMU than on a PC, with the CMU's answer | check 3/4 |
-| `elf-attributes.txt` | the processor and ABI attributes the program must have | check 4/4 |
+| `elf-attributes.txt` | the ELF header the program must have (32-bit, Intel 80386, static executable) | check 4/4 |
 | `testsuite.sh` | runs the official BusyBox 1.19.2 testsuite | the testsuite step of the CI job `busybox` |
 | `testsuite-fails.txt` | tests that fail on the CMU's BusyBox | the testsuite step |
 
@@ -219,9 +219,9 @@ The complete `.config` (about 1000 lines) is not stored: like the program, it is
 sh tools/busybox/tests/check.sh .cache/cmu-busybox/busybox
 ```
 
-An ARM program needs `qemu-arm` registered for ARM programs, as for the build (see [Use](#use)). The script sets
-`QEMU_CPU=cortex-a9`, the CMU's processor. A dynamically linked BusyBox also needs its libraries:
-`QEMU_LD_PREFIX=FOLDER`.
+The program is started directly, which an x86 machine does natively. The script runs only programs that the
+machine can start: it can no longer run the CMU's own 32-bit ARM binary under `qemu-arm` (see
+[`tests/help.txt`](#testshelptxt-the-help-text-of-every-applet) for how the reference files were made).
 
 The four checks:
 
@@ -238,9 +238,9 @@ The four checks:
    - an empty environment apart from `PATH`, `HOME` and `TERM`;
    - an empty folder of its own as working and home folder, so cases cannot affect each other;
    - no input, and at most 20 seconds: a case that hangs fails instead of blocking the run.
-4. **ELF attributes.** For an ARM program, the processor, floating point and ABI attributes (`readelf -A`) and
-   the header flags (`readelf -h`) must equal `elf-attributes.txt`, so wrong compiler flags show up. Skipped,
-   with a `skip` line, for a program that is not ARM or when `readelf` is missing.
+4. **ELF header.** The class, machine and type (`readelf -h`) must equal `elf-attributes.txt` (32-bit, Intel 80386,
+   executable), and the program must be linked statically (no program interpreter), so a build for the wrong
+   processor or a dynamic build shows up. Skipped, with a `skip` line, when `readelf` is missing.
 
 Every check runs, also after one failed. The output:
 
@@ -254,8 +254,8 @@ ok    the help of all 274 applets is the same as on the CMU
 == 3/4 Commands: CMU vs PC (cmu-vs-pc.cases)
 ok    all 19 cases
 
-== 4/4 ELF attributes
-ok    the same as the CMU binary's
+== 4/4 ELF header
+ok    ELF32, Intel 80386, static
 
 CHECK failed=0
 ```
@@ -273,10 +273,13 @@ only if the CMU's BusyBox changes, not to follow a build.
 
 For each of the 274 applets: a line `### APPLET`, what `busybox APPLET --help` printed on the CMU's own BusyBox
 (stdout and stderr together, with its banner), and a line `[rc=N]` with the exit code (1 for every applet
-except `test`, which prints nothing and gives 0). It was made with the same code that checks a build:
+except `test`, which prints nothing and gives 0). It was made with the same code that checks a build, run once
+on the CMU's own BusyBox under `qemu-arm` (with `QEMU_LD_PREFIX` pointing to the CMU's libraries) by an earlier
+version of `check.sh` that could still run an ARM program; see the git history of this folder. The same
+`--print-help` still prints the help of any program that this machine can start:
 
 ```sh
-QEMU_LD_PREFIX=FOLDER-WITH-THE-CMU-LIBRARIES sh tools/busybox/tests/check.sh --print-help CMU-BUSYBOX >help.txt
+sh tools/busybox/tests/check.sh --print-help BUSYBOX >help.txt
 ```
 
 `--print-help` refuses to write anything if the program did not run properly (any exit code other than 0 or
@@ -308,11 +311,12 @@ echo ab | grep -x ab
 and write down its exit code and output; never take the expected value from our build. If a case fails, our
 BusyBox differs from the CMU's: fix the build, not the case.
 
-#### `tests/elf-attributes.txt`: the CMU binary's processor and ABI attributes
+#### `tests/elf-attributes.txt`: the ELF header of the test program
 
-The lines of `readelf -A` (CPU 7-A, VFPv3, NEON, ABI tags) and the `Flags:` line of `readelf -h` of the CMU's
-BusyBox, with the leading spaces removed. `Tag_ABI_align_preserved` is left out: the CMU's newer compiler
-writes it, gcc 4.4.5 does not, and it does not change what the program does.
+The `Class`, `Type` and `Machine` lines of `readelf -h` of our build, with the leading spaces removed. The CMU's
+own binary is a 32-bit ARM program (ARMv7-A, VFPv3, NEON); this file used to hold its processor and ABI
+attributes, and it is the one place that no longer compares with the CMU (see
+[What is different from the CMU](#what-is-different-from-the-cmu)).
 
 #### `tests/testsuite.sh`: the official BusyBox 1.19.2 testsuite
 
@@ -327,10 +331,9 @@ them against a built BusyBox and compares the names of the tests that fail with 
 change the result. On a GitHub runner they would run under `dash` and GNU tools: the result would differ from the
 reference and could change by itself with an update of Ubuntu. So the tests run in a Docker container that holds
 nothing but the BusyBox under test: its `sh` runs the scripts and its applets are the only commands. The container
-has a read-only root, no network, no special rights, runs as an ordinary user and has an empty `/tmp`. Under qemu
-(on an x86 machine) qemu reports the CMU's processor and kernel version; on an ARM machine, as in CI, the program
-runs directly and the runner's kernel version shows, which gives the same failing tests (checked). The reference
-was taken in exactly this container, so the comparison is fair.
+has a read-only root, no network, no special rights, runs as an ordinary user and has an empty `/tmp`. The program
+runs directly and the host's kernel version shows (the reference was taken under `qemu-arm`, which reported the
+CMU's kernel, 3.0.35); the failing tests are the same (checked).
 
 What the script does (shown as `== N/5` in the output):
 
@@ -353,7 +356,6 @@ Settings (environment variables):
 | --- | --- | --- |
 | `BUILD_DIR` | `.cache/cmu-busybox` | the output folder of `build.sh`: the source and `busybox.config` are taken from it |
 | `LIBS` | none | only for a dynamically linked program (the CMU's own): a folder with its libraries, copied into `/lib` of the container |
-| `QEMU_STATIC` | none | a static `qemu-arm`, as for `build.sh`, if the binfmt registration cannot start ARM programs inside containers |
 
 It takes about 2 minutes. In CI it runs only when the BusyBox is rebuilt. The last line is `TESTSUITE failed=0`
 (the same failing tests as the CMU) or `TESTSUITE failed=1`. Exit code: 0 the same, 1 different or the run did
@@ -418,8 +420,8 @@ sh tools/busybox/image/make-image.sh .cache/cmu-busybox/busybox cmu-tweak-test:l
 3. Checks that the folders of the `PATH` hold nothing but links to our BusyBox, and stops otherwise.
 4. Turns the folder into the image with `docker import` (about 17 MB).
 
-The image is made for the processor of the machine. In CI it runs on the ARM runner, where the 32-bit ARM BusyBox
-runs directly; elsewhere it runs through qemu (see [Use](#use); `QEMU_STATIC` works here too).
+The image is made for the processor of the machine (x86-64 for the Python driver); the 32-bit x86 BusyBox in it
+runs natively, with the 128 kB stack limit of `image/run.sh` enforced by the kernel.
 
 #### `image/run.sh`: runs a command in the image
 
@@ -430,7 +432,7 @@ sh tools/busybox/image/run.sh sh -c 'echo $((65536*65536))'    # prints 0, as on
 
 The repository is mounted read-only at `/repo`, the working folder; `/tmp` is an empty 128 MB tmpfs; there is no
 network. The test driver is started as `/usr/local/bin/python3`. `IMAGE` names another image, `CMU_TEST_ONLY` is
-passed on to the test, `QEMU_STATIC` as above.
+passed on to the test.
 
 #### `image/links.txt`: the CMU's links to BusyBox
 
@@ -446,7 +448,32 @@ Compared with the CMU's own binary, both run under `qemu-arm` (emulated, 2026-11
 2256 of 2270 behaviour cases give the same output (the rest are live system values, timing, and the vendor's
 `cryptpw` default); the official BusyBox 1.19.2 testsuite gives the same PASS and FAIL list (474 PASS, 35 FAIL),
 and `testsuite.sh` checks it on every new build; the commands of `cmu-vs-pc.cases` answer in the same way.
-Results on the car itself remain the reference.
+Those comparisons were made with the 32-bit ARM build. Our build is now 32-bit x86: it gives the same applets,
+help texts, `cmu-vs-pc.cases` answers and testsuite list (checked on 2026-12-17), but the behaviour cases against
+the CMU's binary have not been repeated for it. Results on the car itself remain the reference.
+
+## What is different from the CMU
+
+The CMU is 32-bit ARM; the test BusyBox is a 32-bit x86 program built from the same source with the same
+configuration, the same compiler (gcc 4.4.5) and the same C library (eglibc 2.11.3).
+
+| Same | Different |
+| --- | --- |
+| the source version, the applets and their options (`applets.txt`, `help.txt`) | the instruction set and the code the compiler generates, so a bug that only the ARM code has cannot show |
+| 32-bit `long`, shell arithmetic and `time_t` (`echo $((65536*65536))` prints 0) | the host's kernel (the CMU runs Linux 3.0.35) |
+| `char` is unsigned (BusyBox builds with `-funsigned-char` everywhere) | the check of the ARM processor attributes, which no longer applies |
+| the C library and the commands of `cmu-vs-pc.cases` | `awk` floating point is IEEE double as with the CMU's VFP (BusyBox's own code, SSE2); `libm` is x87 |
+
+Differences that follow from the source of BusyBox 1.19.2 and the two processors (read from the source, not run;
+none of them is used by the scripts of `usb/`, which was checked with `grep`):
+
+- the shell does not guard shifts or the division of the smallest number by -1: `$((1<<32))` is 1 on x86 and 0 on
+  ARM, and `$((-2147483648/-1))` stops the shell with SIGFPE on x86 and gives a result on ARM;
+- `awk` `printf "%d"` of a value of 2^31 or more cuts the value with a C cast: the result depends on the processor;
+- `uname -m` prints `x86_64` (the machine of the container), where the CMU prints `armv7l`.
+
+Nothing that is built here is shipped: the tweaks run on the CMU's own BusyBox. Results on the car remain the
+reference.
 
 A modern BusyBox (for example Ubuntu's `busybox-static` 1.36.1) fails `check.sh`: it accepts most of the
 commands that fail on the CMU (13 of the 19 cases of `cmu-vs-pc.cases` fail).
