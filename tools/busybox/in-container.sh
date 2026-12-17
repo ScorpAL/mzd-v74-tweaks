@@ -1,6 +1,6 @@
 #!/bin/sh
 # in-container.sh
-# Steps 4-8 of build.sh, inside the Debian squeeze i386 container. build.sh starts it; do not run it
+# Steps 5-9 of build.sh, inside the Debian squeeze i386 container. build.sh starts it; do not run it
 # yourself. What the container sees:
 #   /src            the BusyBox source, read-only
 #   /cmu_defconfig  the decisions, read-only
@@ -16,25 +16,17 @@ say() { printf '\n== %s\n' "$*"; }
 # Whatever happens below, the files in /w belong to the user afterwards, not to root.
 trap 'chown -R "$OWNER" /w 2>/dev/null || true' EXIT
 
-say "4/8 Install the compilers"
-# squeeze's apt fails on IPv6 addresses: prefer IPv4.
-echo 'precedence ::ffff:0:0/96 100' >/etc/gai.conf
-# Their output goes to /w/apt.log (kept as the CI artifact of a failed build); on a failure its end is shown here.
-# apt-get update exits with 0 even when it could not download an index, so a failed download is looked for in
-# its output: it would otherwise only show as "Unable to locate package" in the install.
-if ! { apt-get update -qq && ! grep -q 'Failed to fetch' /w/apt.log &&
-        apt-get install -y -qq --force-yes build-essential bzip2; } >/w/apt.log 2>&1; then  # --force-yes: the archive keys expired
+say "5/9 Install the compilers (downloaded and checked by build.sh)"
+# The packages were downloaded and checked by build.sh (debs.sha256); this container has no network.
+if ! DEBIAN_FRONTEND=noninteractive dpkg -i /debs/*.deb >/w/apt.log 2>&1; then
     echo "installing the compilers failed; the end of apt.log:" >&2
     tail -n 30 /w/apt.log >&2
-    # What the container's resolver had to work with (printed only on a failure).
-    echo "--- /etc/resolv.conf:" >&2; cat /etc/resolv.conf >&2 || true
-    getent hosts archive.debian.org >&2 || echo "getent hosts archive.debian.org: exit $?" >&2
     exit 1
 fi
 gcc --version | head -n 1
 ldd --version | head -n 1
 
-say "5/8 Generate the configuration"
+say "6/9 Generate the configuration"
 # BusyBox's own configurator reads the decisions and writes the complete .config (defaults for the rest).
 # O=/tmp/out: build outside the read-only source. ARCH=i386: in an i386 container uname -m still says x86_64
 # (the kernel is 64-bit), and BusyBox would then take the x86_64 flags for a 32-bit compiler.
@@ -44,10 +36,10 @@ make -s ARCH=i386 O=/tmp/out defconfig KBUILD_DEFCONFIG=/cmu_defconfig KCONFIG_N
 cp /tmp/out/.config /w/busybox.config         # kept also when a later step fails
 echo "/w/busybox.config"
 
-say "6/8 Check the configuration"
+say "7/9 Check the configuration"
 # Every decision line of cmu_defconfig must be in the .config exactly. The configurator does not stop on a
 # decision it cannot apply: an option whose dependency is off gets the default without a message, a
-# misspelt name only gives a warning (README.md, step 6). Then nothing is compiled.
+# misspelt name only gives a warning (README.md, step 7). Then nothing is compiled.
 missing=$(grep -E '^CONFIG_|^# CONFIG_.* is not set$' /cmu_defconfig | while IFS= read -r line; do
     grep -qxF -- "$line" /tmp/out/.config || printf '%s\n' "$line"
 done)
@@ -58,7 +50,7 @@ if [ -n "$missing" ]; then
 fi
 echo "all $(grep -cE '^CONFIG_|^# CONFIG_.* is not set$' /cmu_defconfig) decisions are in the .config"
 
-say "7/8 Compile"
+say "8/9 Compile"
 # BusyBox takes the banner date from the macro BB_BT. Set it for the three files that print it
 # (libbb/messages.c, editors/vi.c, e2fsprogs/fsck.c) with kbuild's per-file flags; the source is not changed.
 bt="-UBB_BT -DBB_BT=\"\\\"$banner_date\\\"\""
@@ -70,6 +62,6 @@ if ! make -s ARCH=i386 O=/tmp/out -j"$(nproc)" \
 fi
 /tmp/out/busybox | head -n 1 || true          # the banner (exit code of busybox without arguments is 1)
 
-say "8/8 Save the results"
+say "9/9 Save the results"
 cp /tmp/out/busybox /w/busybox
 echo "/w/busybox, /w/busybox.config, /w/apt.log, /w/make.log"
