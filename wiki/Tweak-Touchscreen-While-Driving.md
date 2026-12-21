@@ -1,6 +1,6 @@
 # 👆 Touchscreen While Driving
 
-*Part of [All Tweaks](Tweaks) (Interface)* · Version **1.0.0** · Firmware **74.00.324**
+*Part of [All Tweaks](Tweaks) (Interface)* · Version **1.0.0** · Firmware **74.00.324 / 74.00.333**
 
 Unlocks touchscreen input and Mazda menus while the vehicle is moving, while keeping GPS, compass, and navigation working normally.
 
@@ -25,7 +25,7 @@ Configurable in the MZD Tweaks installer before installing:
 
 ## 📂 Files and Diagnostics
 
-- **Backup**: `/tmp/mnt/resources/mzd-tweaks/touch-while-driving/original.txt`
+- **Backup**: `/tmp/mnt/data_persist/mzd-tweaks/touch-while-driving/original.txt`
 - **Patched file**: `/jci/gui/common/js/Common.js`
 - **Action reports**: Saved on the USB drive under `reports/touch-while-driving/<action>-<timestamp>-<unique>/`.
 

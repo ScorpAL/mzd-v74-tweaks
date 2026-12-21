@@ -284,8 +284,11 @@ if [ "$USE_EMU" -eq 1 ]; then
     fi
 
     echo "Syncing shared GUI runtime to $EMU_DIR..."
-    mkdir -p "$EMU_DIR/data/integration/mzd-gui-runtime"
-    cp -R "$REPO_DIR/usb/lib/gui-runtime/"* "$EMU_DIR/data/integration/mzd-gui-runtime/"
+    # The CMU serves the shared GUI from /data_persist (mzd-emu needs a /data_persist/ mount);
+    # only the Opera developer hook stays in /data/integration.
+    EMU_GUI="$EMU_DIR/data_persist/mzd-tweaks/gui"
+    mkdir -p "$EMU_GUI/runtime" "$EMU_DIR/data/integration"
+    cp -R "$REPO_DIR/usb/lib/gui-runtime/"* "$EMU_GUI/runtime/"
 
     # Restore any previously patched OEM/emulator files if .orig backups exist in the emulator.
     for target_rel in /jci/gui/index.html /jci/gui/common/controls/List2/js/List2Ctrl.js /jci/gui/apps/system/controls/MainMenu/js/MainMenuCtrl.js /jci/gui/apps/system/js/systemApp.js /client/ui-polyfills.html; do
@@ -418,7 +421,7 @@ if [ "$USE_EMU" -eq 1 ]; then
     fi
 
     # Overwrite target XML files with fresh copies from src/mazda/cmu/etc directory if they exist in emulator.
-    if [ -d "$REPO_DIR/src/mazda/cmu/etc" ]; then
+    if [ -d "$REPO_DIR/src/mazda/cmu" ] && [ -d "$REPO_DIR/src/mazda/cmu/etc" ]; then
         for fresh_xml in "$REPO_DIR/src/mazda/cmu/etc/"*.xml; do
             [ -f "$fresh_xml" ] || continue
             xml_name=$(basename "$fresh_xml")
@@ -487,15 +490,15 @@ if [ "$USE_EMU" -eq 1 ]; then
         fi
 
         echo "Staging $NAME ($tid) assets to $EMU_DIR..."
-        mkdir -p "$EMU_DIR/data/integration/mzd-gui-modules/$ID"
-        cp "$manifest_conf" "$EMU_DIR/data/integration/mzd-gui-modules/$ID/"
-        cp -R "$tweak_dir/assets" "$EMU_DIR/data/integration/mzd-gui-modules/$ID/"
+        mkdir -p "$EMU_GUI/modules/$ID"
+        cp "$manifest_conf" "$EMU_GUI/modules/$ID/"
+        cp -R "$tweak_dir/assets" "$EMU_GUI/modules/$ID/"
 
         resident=-; service=-; translations=-
-        [ -z "$GUI_RESIDENT" ] || resident="/data/integration/mzd-gui-modules/$ID/$GUI_RESIDENT"
+        [ -z "$GUI_RESIDENT" ] || resident="/data_persist/mzd-tweaks/gui/modules/$ID/$GUI_RESIDENT"
         [ -z "$GUI_SERVICE" ] || service=$GUI_SERVICE
-        [ -z "$GUI_TRANSLATIONS" ] || translations="/data/integration/mzd-gui-modules/$ID/$GUI_TRANSLATIONS"
-        printf '%s\t%s\t%s\t/data/integration/mzd-gui-modules/%s/%s\t%s\t%s\t%s\n' \
+        [ -z "$GUI_TRANSLATIONS" ] || translations="/data_persist/mzd-tweaks/gui/modules/$ID/$GUI_TRANSLATIONS"
+        printf '%s\t%s\t%s\t/data_persist/mzd-tweaks/gui/modules/%s/%s\t%s\t%s\t%s\n' \
             "$ID" "$GUI_MENU_PATH" "$GUI_LABEL" "$ID" "$GUI_ENTRYPOINT" "$resident" "$service" "$translations" >> "$REGISTRY_TMP"
 
         t_json=$(mzd_extract_settings_json "$tweak_dir" "$manifest_conf")
@@ -554,21 +557,23 @@ if [ "$USE_EMU" -eq 1 ]; then
                     *) emu_target="$EMU_DIR/$comp_target" ;;
                 esac
                 patch_file="$tweak_dir/$comp_source"
-                case "$comp_target" in
-                    *.xml)
-                        target_name=$(basename "$comp_target")
-                        fresh_xml=""
-                        if [ -f "$REPO_DIR/src/mazda/cmu/etc/$target_name" ]; then
-                            fresh_xml="$REPO_DIR/src/mazda/cmu/etc/$target_name"
-                        elif [ -f "$REPO_DIR/src/mazda/cmu$comp_target" ]; then
-                            fresh_xml="$REPO_DIR/src/mazda/cmu$comp_target"
-                        fi
-                        if [ -f "$emu_target" ] && [ -n "$fresh_xml" ] && [ -f "$fresh_xml" ]; then
-                            cp "$fresh_xml" "$emu_target"
-                            rm -f "$emu_target.orig" "$emu_target.rej"
-                        fi
-                        ;;
-                esac
+                if [ -d "$REPO_DIR/src/mazda/cmu" ]; then
+                    case "$comp_target" in
+                        *.xml)
+                            target_name=$(basename "$comp_target")
+                            fresh_xml=""
+                            if [ -f "$REPO_DIR/src/mazda/cmu/etc/$target_name" ]; then
+                                fresh_xml="$REPO_DIR/src/mazda/cmu/etc/$target_name"
+                            elif [ -f "$REPO_DIR/src/mazda/cmu$comp_target" ]; then
+                                fresh_xml="$REPO_DIR/src/mazda/cmu$comp_target"
+                            fi
+                            if [ -f "$emu_target" ] && [ -n "$fresh_xml" ] && [ -f "$fresh_xml" ]; then
+                                cp "$fresh_xml" "$emu_target"
+                                rm -f "$emu_target.orig" "$emu_target.rej"
+                            fi
+                            ;;
+                    esac
+                fi
                 if [ -f "$emu_target" ] && [ -f "$patch_file" ]; then
                     if ! grep -q 'mzdTweaks' "$emu_target"; then
                         if [ ! -f "$emu_target.orig" ]; then
@@ -590,7 +595,7 @@ if [ "$USE_EMU" -eq 1 ]; then
         fi
     done
 
-    awk -f "$REPO_DIR/usb/lib/gui-registry.awk" "$REGISTRY_TMP" > "$EMU_DIR/data/integration/mzd-gui-registry.js"
+    awk -f "$REPO_DIR/usb/lib/gui-registry.awk" "$REGISTRY_TMP" > "$EMU_GUI/registry.js"
     rm -f "$REGISTRY_TMP"
 
     # The Lua GUI services do not run in mzd-emu. The hook emulates them, then
@@ -673,12 +678,12 @@ BEGIN {
     while ((getline l < settings_view_file) > 0) settings_view = settings_view (settings_view ? "\n" : "") l
     close(settings_view_file)
 }
-/<script[ \t]+src="\/data\/integration\/mzd-gui-runtime\/sdk\.js"/ {
+/<script[ \t]+src="\/data_persist\/mzd-tweaks\/gui\/runtime\/sdk\.js"/ {
     print "<script>\n" sdk "\n</script>"
     skip_script = 1
     next
 }
-/<script[ \t]+src="\/data\/integration\/mzd-gui-runtime\/settings-view\.js"/ {
+/<script[ \t]+src="\/data_persist\/mzd-tweaks\/gui\/runtime\/settings-view\.js"/ {
     print "<script>\n" settings_view "\n</script>"
     skip_script = 1
     next

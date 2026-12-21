@@ -35,7 +35,7 @@ with tempfile.TemporaryDirectory(prefix='cmu-recovery-') as directory:
         text=text.replace('LOCK="/tmp/mzd-$LOCK_GROUP-tweak.lock"','LOCK="'+bp(locks)+'/$LOCK_GROUP.lock"')
         text=text.replace('MZD_PACKAGE_STORE=/tmp/mnt/data_persist/mzd-tweaks/installed','MZD_PACKAGE_STORE='+shlex.quote(bp(store)))
         text=text.replace('MZD_PACKAGE_MOUNT=/tmp/mnt/data_persist','MZD_PACKAGE_MOUNT='+shlex.quote(bp(persist)))
-        text=text.replace('/tmp/mzd-packages.lock',bp(locks/'packages.lock')).replace('/tmp/mzd-restore-originals.lock',bp(locks/'restore.lock'))
+        text=text.replace('/tmp/mzd-packages.lock',bp(locks/'packages.lock')).replace('/tmp/mzd-restore-system.lock',bp(locks/'restore.lock'))
         text=text.replace('MZD_RECOVERY_ROOT=/','MZD_RECOVERY_ROOT='+shlex.quote(bp(internal)))
         text=text.replace('MZD_RECOVERY_DATA=/tmp/mnt/data_persist','MZD_RECOVERY_DATA='+shlex.quote(bp(persist)))
         write(lib,text)
@@ -89,10 +89,12 @@ awk -v p="$3" -v mode="$2" '{$4=($2==p?(mode=="rw,remount"?"rw":"ro"):$4);print}
         assert ' ro ' in mounts.read_text().splitlines()[1], 'Internal mount mode not restored.'
         assert 'mount ro,remount '+bp(usb) not in (events.read_text() if events.exists() else '')
     prepare()
+    os.utime(backup,(1700000000,1700000000))
     offered=unchanged_check().stdout.split('\t')
     assert offered[0]=='available' and re.fullmatch('[0-9a-f]{32}',offered[1]) and offered[2]==bp(target)+'\n'
     BASE_TOKEN=offered[1]
     restore();assert target.read_text()==original and not backup.exists();clean()
+    assert int(target.stat().st_mtime)==1700000000,target.stat().st_mtime
     archives=list(usb.glob('reports/restore-file-fixture/restore-original-*/files/1'))
     assert len(archives)==1 and (archives[0]/'before.data').read_text()==foreign and (archives[0]/'original.data').read_text()==original
     prepare();write(mounts,mounts.read_text().replace('/dev/ffx01p1','/dev/mmcblk0p1'))
@@ -239,4 +241,19 @@ awk -v p="$3" -v mode="$2" '{$4=($2==p?(mode=="rw,remount"?"rw":"ro"):$4);print}
         print('SKIP symlink fixture: host does not permit symlink creation',flush=True)
     else:
         unchanged_check(1);restore(1);assert original_source.read_text()==original and other.read_text()=='do not touch\n'
+    # Multi-hash oem_backup_md5 accepts secondary OEM hashes and rejects unlisted hashes.
+    prepare()
+    second_original='heading\nvalue=adr-stock\nfooter\n'
+    multi_manifest=re.sub('^firmware=.*$','firmware=74.00.324 74.00.333',template,flags=re.M)
+    multi_manifest=re.sub('^oem_backup_md5=.*$','oem_backup_md5='+md5(original)+','+md5(second_original),multi_manifest,flags=re.M)
+    write(fixture/'manifest.conf',multi_manifest)
+    write(version,'JCI_SW_VER="MAZ_CMU-150_74.00.333"\n')
+    write(target,second_original);backup.unlink()
+    assert unchanged_check().stdout=='original\n'
+    write(target,foreign);write(backup,second_original)
+    second_token=unchanged_check().stdout.split('\t')[1]
+    restore(token=second_token)
+    assert target.read_text()==second_original and not backup.exists();clean()
+    write(target,foreign);write(backup,'unexpected third variant\n')
+    unchanged_check(1);restore(1);assert target.read_text()==foreign and backup.exists();clean()
 print('TARGET_RECOVERY_PASSED:',checks,'adapter checks; confirmation, OEM validation, managed ownership, archives, rollback and cleanup.')

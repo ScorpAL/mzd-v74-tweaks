@@ -4,7 +4,7 @@ When you plug in the prepared USB drive, the **MZD Tweaks** installer opens auto
 
 ![MZD Tweaks Welcome Notice](images/installer/installer-welcome.png)
 
-Tap **OK** to load the tweak menu, or **Exit** to return to Mazda Connect without changing anything. Every tweak automatically verifies `/jci/version.ini` for firmware **`74.00.324`** (matching both `74.00.324` and `74.00.324A`) and marks tweaks **Unavailable** if your firmware does not match.
+Tap **OK** to load the tweak menu, or **Exit** to return to Mazda Connect without changing anything. Every tweak automatically verifies `/jci/version.ini` for supported firmware (**`74.00.324`** / `74.00.324A` or **`74.00.333`** / `74.00.333A`) and marks tweaks **Unavailable** if your firmware does not match.
 
 ## 🗂️ Browsing Tabs & Tweaks
 
@@ -13,6 +13,10 @@ Tweaks are organized into four tabs matching their purpose: 🎨 **Interface**, 
 ![MZD Tweaks Interface Tab](images/installer/installer-tab-interface.png)
 
 ![MZD Tweaks System Tab](images/installer/installer-tab-system.png)
+
+![MZD Tweaks Tools Tab](images/installer/installer-tab-tools.png)
+
+![MZD Tweaks Traffic Jam Tab](images/installer/installer-tab-games.png)
 
 ### 🎛️ Controls
 - 👆 **Touchscreen:** Tap any tab, tweak row, or button.
@@ -26,6 +30,12 @@ Tweaks are organized into four tabs matching their purpose: 🎨 **Interface**, 
 | 🟡 **Amber — Unavailable** | A requirement is not met (for example, your car has no HUD). Open the tweak to read why. |
 | 🔴 **Red — Broken installation / Error** | A saved installation is incomplete or a check failed. Open the tweak to read details. |
 
+For example, on an unsupported firmware such as `74.00.300A EU N`, every tweak shows **Unavailable**. Open a tweak to read the required firmware:
+
+![MZD Tweaks showing every tweak as Unavailable on unsupported firmware](images/installer/installer-unsupported-firmware.png)
+
+![Tweak details showing Requires firmware 74.00.324, 74.00.333](images/installer/installer-unsupported-firmware-details.png)
+
 ## ⚙️ Installing, Updating, and Uninstalling
 
 ![MZD Tweaks Tweak Details](images/installer/installer-tweak.png)
@@ -36,6 +46,8 @@ Tweaks are organized into four tabs matching their purpose: 🎨 **Interface**, 
 4. Always tap **OK** on the result message to return to the list.
 5. **Updating a tweak:** If your USB drive has a newer version than what is installed, tap **Uninstall** first, then **Install** the new version. Settings for tweaks that support configuration are preserved automatically on update.
 6. **Restarting & Exiting:** When leaving the installer after changes that need a reboot, tap **Restart** (or **Exit** to reboot later by holding **NAV + MUTE**).
+
+![Restart recommended dialog with Exit and Restart buttons](images/installer/installer-restart-on-exit.png)
 
 > [!WARNING]
 > **Always tap Exit (or Restart) BEFORE unplugging the USB drive!**

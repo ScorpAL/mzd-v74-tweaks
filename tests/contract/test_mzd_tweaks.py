@@ -35,7 +35,7 @@ assert 'components' not in m
 assert 'target' not in m
 assert m['config.settings.path'] == '/tmp/mnt/data_persist/mzd-tweaks/data/mzd-tweaks/settings.js'
 assert m['config.settings.source'] == 'assets/settings.js'
-assert m['gui_api'] == '5'
+assert m['gui_api'] == '6'
 assert m['gui_resident'] == 'assets/resident.js'
 assert m['gui_service'] == 'assets/service/entry.lua'
 checks += 1
@@ -57,6 +57,9 @@ with tempfile.TemporaryDirectory(prefix='cmu-mzd-tweaks-') as temporary:
 
     startup = internal / 'scripts/stage_wifi.sh'
     write(startup, '#!/bin/sh\necho original\n')
+    recovery = internal / 'scripts/start_normal_mode.sh'
+    write(recovery, '#!/bin/sh\n# stock boot\n')
+    recovery_block = '# MZD GUI Factory Reset recovery\n(i=0; while [ ! -f /data_persist/mzd-tweaks/gui/runtime/recover.sh ] && [ "$i" -lt 50 ]; do usleep 200000; i=$((i+1)); done; sh /data_persist/mzd-tweaks/gui/runtime/recover.sh) >/dev/null 2>&1\n'
 
     main_menu = internal / 'jci/gui/apps/system/controls/MainMenu/js/MainMenuCtrl.js'
     list_menu = internal / 'jci/gui/common/controls/List2/js/List2Ctrl.js'
@@ -81,6 +84,7 @@ with tempfile.TemporaryDirectory(prefix='cmu-mzd-tweaks-') as temporary:
         s = s.replace('MZD_GUI_STARTUP_MOUNT=/', 'MZD_GUI_STARTUP_MOUNT=' + shlex.quote(bp(internal)))
         s = s.replace('/tmp/mnt/data', bp(data))
         s = s.replace('/jci/scripts/stage_wifi.sh', bp(startup))
+        s = s.replace('/jci/scripts/start_normal_mode.sh', bp(recovery))
         s = s.replace('/tmp/mzd-stage_wifi-tweak.lock', bp(base / 'locks/stage_wifi.lock'))
         s = s.replace('/tmp/mzd-gui-extension.lock', bp(base / 'locks/gui.lock'))
         s = s.replace('/tmp/mzd-packages.lock', bp(lock))
@@ -157,7 +161,7 @@ with tempfile.TemporaryDirectory(prefix='cmu-mzd-tweaks-') as temporary:
     write(list_menu, '// modified list menu\n')
     write(status_bar, '// modified status bar\n')
     r = call(['preflight-info', 'mzd-tweaks'], code=1)
-    assert r.stdout == 'block\tModified files: Main Menu, List Menu, Status Bar. Restore stock OEM files before installing.\n', r.stdout
+    assert r.stdout == "block\tModified files: Main Menu, List Menu, Status Bar. Uninstall the mod that changed them, or restore them with Tools > Restore System and \"Everything, including other mods\", before installing.\n", r.stdout
     r = deep(folder / 'run.sh', 'unavailable')
     assert 'Modified files: Main Menu, List Menu, Status Bar.' in r.stderr, r.stderr
     r = call(['action', 'mzd-tweaks', 'install'], code=1)
@@ -171,16 +175,16 @@ with tempfile.TemporaryDirectory(prefix='cmu-mzd-tweaks-') as temporary:
     # Subset (2 modified files), single modified file, and missing file messages.
     write(list_menu, list_menu_stock)
     r = call(['preflight-info', 'mzd-tweaks'], code=1)
-    assert r.stdout == 'block\tModified files: Main Menu, Status Bar. Restore stock OEM files before installing.\n', r.stdout
+    assert r.stdout == "block\tModified files: Main Menu, Status Bar. Uninstall the mod that changed them, or restore them with Tools > Restore System and \"Everything, including other mods\", before installing.\n", r.stdout
     write(main_menu, main_menu_stock)
     write(status_bar, status_bar_stock)
     write(list_menu, '// modified list menu\n')
     r = call(['preflight-info', 'mzd-tweaks'], code=1)
-    assert r.stdout == 'block\tModified files: List Menu. Restore stock OEM files before installing.\n', r.stdout
+    assert r.stdout == "block\tModified files: List Menu. Uninstall the mod that changed them, or restore them with Tools > Restore System and \"Everything, including other mods\", before installing.\n", r.stdout
     write(list_menu, list_menu_stock)
     status_bar.unlink()
     r = call(['preflight-info', 'mzd-tweaks'], code=1)
-    assert r.stdout == 'block\tModified files: Status Bar. Restore stock OEM files before installing.\n', r.stdout
+    assert r.stdout == "block\tModified files: Status Bar. Uninstall the mod that changed them, or restore them with Tools > Restore System and \"Everything, including other mods\", before installing.\n", r.stdout
 
     # Restore stock OEM files before installing.
     write(status_bar, status_bar_stock)
@@ -193,9 +197,10 @@ with tempfile.TemporaryDirectory(prefix='cmu-mzd-tweaks-') as temporary:
     assert (store / 'mzd-tweaks').is_dir()
     assert (data_dir / 'settings.js').is_file()
     assert (data / 'integration/developer_mode_GuiConfig.js').exists()
-    assert (data / 'integration/mzd-gui-registry.js').exists()
-    assert 'mzd-tweaks' in (data / 'integration/mzd-gui-registry.js').read_text()
-    assert (data / 'integration/mzd-gui-services.tsv').read_text().strip() == 'mzd-tweaks\tassets/service/entry.lua'
+    assert (persist / 'mzd-tweaks/gui/registry.js').exists()
+    assert 'mzd-tweaks' in (persist / 'mzd-tweaks/gui/registry.js').read_text()
+    assert recovery.read_text() == '#!/bin/sh\n' + recovery_block + '# stock boot\n'
+    assert (persist / 'mzd-tweaks/gui/services.tsv').read_text().strip() == 'mzd-tweaks\tassets/service/entry.lua'
 
     # Installed status
     deep(folder / 'run.sh', 'installed')
@@ -214,8 +219,8 @@ with tempfile.TemporaryDirectory(prefix='cmu-mzd-tweaks-') as temporary:
     call(['action', 'mzd-tweaks', 'uninstall'])
     assert not (store / 'mzd-tweaks').exists()
 
-    registry = data / 'integration/mzd-gui-registry.js'
-    services = data / 'integration/mzd-gui-services.tsv'
+    registry = persist / 'mzd-tweaks/gui/registry.js'
+    services = persist / 'mzd-tweaks/gui/services.tsv'
 
     def not_registered():
         assert not registry.exists() or 'mzd-tweaks' not in registry.read_text()
@@ -226,6 +231,8 @@ with tempfile.TemporaryDirectory(prefix='cmu-mzd-tweaks-') as temporary:
     not_registered()
     assert not (data / 'integration/developer_mode_GuiConfig.js').exists(), 'the last GUI consumer removes the boot hook'
     assert startup.read_text() == '#!/bin/sh\necho original\n'
+    assert recovery.read_text() == '#!/bin/sh\n# stock boot\n', 'the last GUI consumer removes the recovery hook'
+    assert not (persist / 'mzd-tweaks/gui').exists()
 
     # Changed settings survive an uninstall that keeps the configuration.
     call(['action', 'mzd-tweaks', 'install'])

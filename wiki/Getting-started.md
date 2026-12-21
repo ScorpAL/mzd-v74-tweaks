@@ -3,7 +3,7 @@
 Follow these simple steps to prepare your USB drive and open **MZD Tweaks** in your car.
 
 ## Step 1: ✅ Check Your System
-Make sure your Mazda has **MZD Connect 1** and firmware **`74.00.324`** (or **`74.00.324A`**). **MZD Tweaks is not compatible with MZD-AIO (AIO Tweaks)** — if you previously installed AIO or other tweaks, uninstall them first (using AIO's Full Restore script before flashing `74.00.324` if needed). See ✅ [Compatibility & Firmware Update](Compatibility-and-Firmware-Update).
+Make sure your Mazda has **MZD Connect 1** and firmware **`74.00.324`** (`74.00.324A`) or **`74.00.333`** (`74.00.333A`). **MZD Tweaks is not compatible with MZD-AIO (AIO Tweaks)** — if you previously installed AIO or other tweaks, uninstall them first (using AIO's Full Restore script before flashing stock `74.00.324` or `74.00.333` if needed). See ✅ [Compatibility & Firmware Update](Compatibility-and-Firmware-Update).
 
 > [!NOTE]
 > **English-only installer:** The **MZD Tweaks USB Installer** and documentation are in **English only**. Supported in-car interface tweaks (such as **MZD Tweaks**, **DriveDash**, **Wallpaper Manager**, **Android Auto Settings**, and **Tetris**) automatically follow your car's Mazda Connect language (41 languages).
@@ -32,6 +32,6 @@ Make sure your Mazda has **MZD Connect 1** and firmware **`74.00.324`** (or **`7
 
 > [!IMPORTANT]
 > **Before using it for the first time:**
-> Recommended first step: Before installing any tweaks, go to the **Tools** tab and run **Backup JCI** (takes 20–30 minutes). This saves a verified copy of your car's `/jci` system files onto your USB drive. See 💾 [Backup and Restore](Backup-and-restore).
+> Recommended first step: Before installing any tweaks, go to the **Tools** tab and run **Backup System** (takes 20–30 minutes). This saves a verified copy of your car's `/jci` and `/etc` system files onto your USB drive. See 💾 [Backup and Restore](Backup-and-restore).
 
 Next: 💿 [Using the Installer](Using-the-installer).

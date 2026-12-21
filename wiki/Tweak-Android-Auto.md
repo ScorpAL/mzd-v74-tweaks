@@ -1,6 +1,6 @@
 # 🤖 Android Auto Mod
 
-*Part of [All Tweaks](Tweaks) (System)* · Version **2.0.0** (bundles OEM AA Wireless Mod **2.0.0**) · Firmware **74.00.324**
+*Part of [All Tweaks](Tweaks) (System)* · Version **2.0.0** (bundles OEM AA Wireless Mod **2.0.0**) · Firmware **74.00.324 / 74.00.333**
 
 Unlocks touchscreen input while driving in Android Auto, forwards turn-by-turn navigation, lane guidance, and street names to the Active Driving Display (HUD), keeps factory SD-card speed limits visible, enables Android Auto Wireless, and fixes cut-off navigation voice prompts.
 
@@ -85,14 +85,15 @@ You can also place a replacement `user/android-auto/libpatch.conf` on your USB d
 
 ## ✅ Compatibility
 
-- Requires **MZD Connect 1** on firmware **74.00.324** (or **74.00.324A**) (see [Compatibility & Firmware Update](Compatibility-and-Firmware-Update) for supported models).
+- Requires **MZD Connect 1** on firmware **74.00.324** (`74.00.324A`) or **74.00.333** (`74.00.333A`) (see [Compatibility & Firmware Update](Compatibility-and-Firmware-Update) for supported models).
 - **Will my car gain Android Auto (AA) or Android Auto Wireless (AAW)?**
   - **Yes — both cars with and without OEM Android Auto should gain AA and AAW functionality:**
-    - **If your car does NOT have OEM Android Auto** (legacy pre-CarPlay/AA USB hub): firmware `74.00.324` already includes Mazda's native Android Auto stack, so installing **Android Auto Mod** should enable **Android Auto (AA)** and **Android Auto Wireless (AAW)** (via the CMU's built-in 2.4 GHz Wi-Fi or an external 5 GHz USB Wi-Fi adapter), alongside touchscreen while driving, HUD navigation, and audio/media fixes — without requiring an upgraded CarPlay/AA USB hub.
+    - **If your car does NOT have OEM Android Auto** (legacy pre-CarPlay/AA USB hub): firmware `74.00.324` / `74.00.333` already includes Mazda's native Android Auto stack, so installing **Android Auto Mod** should enable **Android Auto (AA)** and **Android Auto Wireless (AAW)** (via the CMU's built-in 2.4 GHz Wi-Fi or an external 5 GHz USB Wi-Fi adapter), alongside touchscreen while driving, HUD navigation, and audio/media fixes — without requiring an upgraded CarPlay/AA USB hub.
     - **If your car already has wired OEM Android Auto** (upgraded CarPlay/AA USB hub installed): installing **Android Auto Mod** keeps wired AA and **adds native Android Auto Wireless (AAW)**, touchscreen while driving, HUD navigation, and audio/media fixes.
 - **Stock MZD Connect only (not Android head units):** Works only with **stock MZD Connect** (including aftermarket 10.25" / 12.3" replacement screens when viewing the stock MZD system over LVDS). It does **not** work with navigation apps or Android Auto running natively inside an aftermarket Android head unit's Android OS side.
-- **Windshield Color HUD (`WHUD_color`)**: Fully supported (turn arrows, distances, lane guidance, street names, and SD speed limits).
+- **Windshield Color HUD (`WHUD_color`)**: Fully supported (turn arrows, distances, lane guidance, street names, and SD speed limits). If the CMU language is Hungarian (`Display Characters = 21`), preflight recommends installing [Instrument Cluster and HUD Language](Tweak-Cluster-Language) with English; this warning does not block Android Auto Mod installation.
 - **Combiner HUD (`CHUD_color` / `CHUD_mono`)**: Supports turn arrows and distances; street names are not supported on combiner hardware. In addition, the early monochrome/blue combiner HUD (`CHUD_mono`) does not support displaying SD-card speed limits alongside AA navigation.
+- **Turn-by-turn navigation only (no map on HUD)**: Does **not** display a map on the HUD — it only displays turn-by-turn navigation in the exact same way as stock Mazda navigation. If your stock navigation does not display something on the HUD, this tweak will not display it either.
 - **No HUD**: Touchscreen, wireless, and audio fixes all work normally.
 
 ## 🔧 Common Issues & Solutions
@@ -101,7 +102,7 @@ You can also place a replacement `user/android-auto/libpatch.conf` on your USB d
 - **Disappearing or missing street names on HUD**:
   - Turn on **Show street name on HUD** (`force_street_name = true`) in **Android Auto Settings**.
   - Cars imported from North America into Europe with changed language may have street info disabled in hidden menus — install [HUD Hidden Street Name Menu](Tweak-HUD-Street-Name) (color windshield HUD).
-  - Some CMU languages (such as Hungarian) lack full HUD street-line font support — use [Instrument Cluster and HUD Language](Tweak-Cluster-Language) to set the cluster/HUD to English.
+  - Some CMU languages (such as Hungarian, `Display Characters = 21`) lack full HUD street-line font support — set the cluster/HUD to English with [Instrument Cluster and HUD Language](Tweak-Cluster-Language), while keeping the CMU interface in its original language.
   - Turn on **Fix accented HUD letters** (`hud_fold_latin = true`) if diacritics appear as blank spaces.
 - **Wrong roundabout exit arrow in Waze**: Waze omits exact exit angles over the AA protocol, so the HUD shows a best-guess arrow. Turn on **Show roundabout exit number** (`roundabout_prepend_exit_number = true`) to prepend the exit number before the street name (e.g. `"(2) Main St"`).
 - **Stretched image on aftermarket 10.25-inch displays**: Because 1920×720 screens stretch the stock 800×480 CMU output at the default `10670` PAR, set `resolution_par` to `15880` and `resolution_dpi` to `153`.
@@ -137,7 +138,8 @@ If MZD Tweaks blocks installation because another Android Auto Mod shim (`libpat
 - **Option B — If installed via upstream `oem-aa-mod` over SSH (`install.sh`):**
   1. Connect to your CMU over SSH (`ssh jci@192.168.53.1` or your car's Wi-Fi IP).
   2. Run `sh uninstall.sh` from your original `oem-aa-mod` package folder (which removes the `sm.conf` / `sm_WCP.conf` shim lines, restores `/etc/aap_system_attributes*.xml.orig`, and deletes `/data_persist/oem-aa-mod/`), then run `reboot`.
-- **Fallback:** If you no longer have the original installer, check **Tools > Restore originals** (if verified `.org` backups exist) or re-flash firmware **`74.00.324`** (see [Compatibility & Firmware Update](Compatibility-and-Firmware-Update)).
+- **Option C — [Restore System](Tweak-Restore-System):** Select **Tools > Restore System**, choose **Everything, including other mods** and run it. It restores `sm.conf`, `sm_WCP.conf` and `/etc/aap_system_attributes*.xml` from their backups, deletes `/data_persist/oem-aa-mod/` and archives everything to your USB drive first. It restores whole files, so other changes to them (including other MZD Tweaks) are reset too; reinstall the tweaks you want afterwards.
+- **Fallback:** If no verified backup exists, re-flash stock firmware (**`74.00.324`** or **`74.00.333`**; see [Compatibility & Firmware Update](Compatibility-and-Firmware-Update)).
 
 ## 📂 Files and Diagnostics
 

@@ -26,9 +26,9 @@
   - 🔌 [LVDS Handshake Fix](Tweak-LVDS-Handshake-Fix)
   - 📶 [TP-Link Archer T2U Wi-Fi 5GHz RTL8811AU Driver](Tweak-TP-Link-RTL8811AU)
 - 🛠️ **Tools**
-  - 💾 [Backup JCI](Tweak-Backup-JCI)
+  - 💾 [Backup System](Tweak-Backup-System)
   - 📋 [Log Collector](Tweak-Logs-Collector)
-  - ♻️ [Restore Originals](Tweak-Restore-Originals)
+  - ♻️ [Restore System](Tweak-Restore-System)
   - 📜 [Scripts Runner](Tweak-Scripts-Runner)
   - 🔐 [SSH Access](Tweak-SSH)
   - 💻 [Terminal](Tweak-Terminal)
