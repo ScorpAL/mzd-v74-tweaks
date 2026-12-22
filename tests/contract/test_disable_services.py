@@ -342,7 +342,7 @@ with tempfile.TemporaryDirectory(prefix='cmu-disable-services-') as temporary:
         r = subprocess.run([SHELL, '-c', 'exec /bin/sh ' + shlex.quote(bp(folder / 'run.sh')) + ' preflight'], env=cfg, capture_output=True, text=True, timeout=60)
         checks += 1
         return r
-    r = preflight((0, 1, 0)); assert r.returncode == 0 and r.stdout.startswith('warning\tPandora is a working service in the US and Canada.'), r.stdout
+    r = preflight((0, 1, 0)); assert r.returncode == 0 and r.stdout.startswith('info\t'), r.stdout
     r = preflight((1, 0, 1)); assert r.returncode == 0 and r.stdout.startswith('info\t'), r.stdout
     r = preflight((0, 0, 0)); assert r.returncode == 1 and r.stdout == 'block\tSelect at least one service to disable.\n', r.stdout
 

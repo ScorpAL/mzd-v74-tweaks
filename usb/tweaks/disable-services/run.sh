@@ -37,8 +37,6 @@ mzd_bundle_prerequisites() (
         if [ "$aha:$pandora:$stitcher" = false:false:false ]; then
             printf 'block\tSelect at least one service to disable.\n'; exit 0
         fi
-        warning='Pandora is a working service in the US and Canada. Disable it only if you do not use it.'
-        [ "$pandora" != true ] || printf 'warning\t%s\n' "$warning"
     fi
     info='Your choice is fixed after installation; to change it, uninstall and install again.'
     info="$info Restart the CMU afterwards."

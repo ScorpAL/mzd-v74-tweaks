@@ -6,7 +6,7 @@ Stops the selected services from starting.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| **Disable Aha** | Off | Stops the Aha service and hides Aha Radio. The Wi-Fi, voice and phone start steps that waited for Aha now wait for the internet radio stage instead. |
+| **Disable Aha** | Off | Stops the Aha service and hides Aha Radio. The Wi-Fi, voice and vehicle-data start steps that waited for Aha now wait for the internet radio stage instead. |
 | **Disable Pandora** | Off | Stops the Pandora services and hides Pandora. |
 | **Disable Stitcher** | On | Stops the Stitcher services and hides Stitcher. |
 
